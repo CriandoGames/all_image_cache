@@ -2,6 +2,11 @@
 
 Português | [English](README.md)
 
+[![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
+![75 testes](https://img.shields.io/badge/tests-75-brightgreen)
+
 Cache de imagens para Flutter com L1 em memoria, L2 persistente, fontes de rede/arquivo/bytes, suporte SVG, compressao opcional, fallback stale, cache negativo e widgets prontos para producao.
 
 ![all_image_cache hero](doc/assets/all_image_cache_hero.png)
@@ -232,5 +237,88 @@ await AllImageCache.init(
   negativeCacheStatusCodes: const {404},
 );
 ```
+
+## Compressao antes de salvar
+
+Sim, a lib consegue reduzir imagens raster antes de gravar no cache persistente.
+
+Para ligar a compressao:
+
+```dart
+await AllImageCache.init(
+  enableCompression: true,
+);
+```
+
+Para controlar qualidade e tamanho maximo:
+
+```dart
+await AllImageCache.init(
+  enableCompression: true,
+  compressOptions: const ImageCompressOptions(
+    quality: 72,
+    maxWidth: 1080,
+    maxHeight: 1080,
+  ),
+);
+```
+
+O fluxo fica assim:
+
+1. A imagem original e buscada da rede, arquivo ou memoria.
+2. Os bytes raster sao comprimidos.
+3. Os bytes comprimidos sao gravados no cache L2.
+4. As proximas leituras usam os bytes menores ja cacheados.
+
+Use isso para imagens muito maiores do que o tamanho exibido na UI, como
+avatares, listas, feeds, produtos, galerias e imagens de chat.
+
+Exemplo de resultado:
+
+```text
+Antes de salvar no cache
+
+Bytes raster originais      ████████████████████ 100%
+Bytes raster comprimidos    ████████              ~40%
+Bytes SVG                   ████████████████████ 100% (nao comprime)
+```
+
+Suporte de compressao por formato:
+
+| Formato | Comprime antes de salvar? | Por que |
+| --- | --- | --- |
+| JPEG / JPG | Sim | Formato raster; util para reduzir qualidade e dimensoes. |
+| PNG | Sim | Formato raster; util quando a imagem e maior que a UI precisa. |
+| WebP | Sim | Formato raster; pode ser reduzido antes de gravar no cache persistente. |
+| GIF / imagens animadas | Depende do compressor | Teste seu formato alvo se animacao for importante. |
+| BMP e outros raster | Depende do compressor | O cache funciona; a compressao depende do compressor configurado. |
+| SVG | Nao | SVG e XML/vetor e renderiza via `flutter_svg`, nao pelo decoder raster. |
+
+Tambem e possivel injetar um compressor proprio:
+
+```dart
+await AllImageCache.init(
+  compressor: MyImageCompressor(),
+  compressOptions: const ImageCompressOptions(
+    quality: 80,
+    maxWidth: 1600,
+  ),
+);
+```
+
+`compressor` sobrepoe `enableCompression`. SVG nao passa pelo caminho de
+compressao raster.
+
+## Contribuidores
+
+[![Contributors](https://contrib.rocks/image?repo=CriandoGames/all_image_cache)](https://github.com/CriandoGames/all_image_cache/graphs/contributors)
+
+Feito com [contrib.rocks](https://contrib.rocks).
+
+## Como contribuir
+
+Contribuicoes sao bem-vindas! Leia [CONTRIBUTING.md](CONTRIBUTING.md) para comecar.
+
+---
 
 Veja o README em ingles para a documentacao completa.

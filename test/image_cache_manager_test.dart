@@ -51,13 +51,14 @@ class _ControlledFetcher implements ImageFetcher {
 /// Compressor fake: corta os bytes pela metade, só pra provar que a engine
 /// realmente usa o resultado comprimido (e não os bytes originais).
 class _HalvingCompressor implements ImageCompressor {
-  const _HalvingCompressor();
+  ImageCompressOptions? lastOptions;
 
   @override
   Future<Uint8List> compress(
     Uint8List bytes,
     ImageCompressOptions options,
   ) async {
+    lastOptions = options;
     return bytes.sublist(0, (bytes.length / 2).ceil());
   }
 }
@@ -173,22 +174,36 @@ void main() {
   });
 
   group('ImageCacheManager — compressão', () {
-    test('grava os bytes comprimidos, não os originais', () async {
+    test('grava os bytes comprimidos no L2, não os originais', () async {
       final fetcher = _FakeNetworkFetcher();
       final l2 = LruMemoryStore();
+      final compressor = _HalvingCompressor();
       final manager = ImageCacheManager(
         l1: LruMemoryStore(),
         l2: l2,
         fetchers: [fetcher],
         keyGenerator: ValidationKeyGenerator(),
-        compressor: const _HalvingCompressor(),
+        compressor: compressor,
+        compressOptions: const ImageCompressOptions(
+          quality: 72,
+          maxWidth: 1080,
+          maxHeight: 720,
+        ),
       );
       const source = NetworkImageSource('https://x.com/a.png');
+      final key = ValidationKeyGenerator().generate(source);
 
       final result = await manager.getBytes(source);
       final rawLength = utf8.encode(source.url).length;
+      final cached = await l2.read(key);
 
       expect(result.length, (rawLength / 2).ceil());
+      expect(cached, isNotNull);
+      expect(cached!.bytes.length, result.length);
+      expect(cached.bytes, result);
+      expect(compressor.lastOptions!.quality, 72);
+      expect(compressor.lastOptions!.maxWidth, 1080);
+      expect(compressor.lastOptions!.maxHeight, 720);
     });
   });
 

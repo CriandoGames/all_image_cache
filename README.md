@@ -4,8 +4,8 @@
 
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Flutter](https://img.shields.io/badge/Flutter-package-02569B.svg)](https://flutter.dev)
-[![tests](https://img.shields.io/badge/tests-75%2B-brightgreen.svg)](test)
+[![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
+![75 tests](https://img.shields.io/badge/tests-75-brightgreen)
 
 Production-ready image caching for Flutter: memory + disk cache, network/file/bytes sources, SVG support, optional compression, stale fallback, negative caching, and widgets that are easy to test.
 
@@ -21,6 +21,7 @@ Production-ready image caching for Flutter: memory + disk cache, network/file/by
 - [Widgets](#widgets)
 - [Direct manager API](#direct-manager-api)
 - [Configuration](#configuration)
+- [Compression before saving](#compression-before-saving)
 - [SVG support](#svg-support)
 - [Memory and decode size](#memory-and-decode-size)
 - [Negative cache and stale fallback](#negative-cache-and-stale-fallback)
@@ -28,6 +29,8 @@ Production-ready image caching for Flutter: memory + disk cache, network/file/by
 - [Comparison](#comparison)
 - [When to use it](#when-to-use-it)
 - [Documentation](#documentation)
+- [Contributors](#contributors)
+- [How to contribute](#how-to-contribute)
 
 ## Features
 
@@ -338,6 +341,78 @@ final manager = ImageCacheManager(
 );
 ```
 
+## Compression before saving
+
+Yes, `all_image_cache` can reduce raster images before saving them in the
+persistent cache.
+
+Enable compression during initialization:
+
+```dart
+await AllImageCache.init(
+  enableCompression: true,
+);
+```
+
+Tune quality and maximum dimensions:
+
+```dart
+await AllImageCache.init(
+  enableCompression: true,
+  compressOptions: const ImageCompressOptions(
+    quality: 72,
+    maxWidth: 1080,
+    maxHeight: 1080,
+  ),
+);
+```
+
+What happens:
+
+1. The original bytes are fetched from network, file, or memory.
+2. Raster bytes are compressed.
+3. The compressed bytes are saved in L2 disk cache.
+4. Future reads use the smaller cached bytes.
+
+Use this when remote images are much larger than your UI needs, such as
+product grids, avatars, feeds, galleries, or chat images.
+
+Example result:
+
+```text
+Before saving in cache
+
+Original raster bytes       ████████████████████ 100%
+Compressed raster bytes     ████████              ~40%
+SVG bytes                   ████████████████████ 100% (not compressed)
+```
+
+Compression support by format:
+
+| Format | Compressed before saving? | Why |
+| --- | --- | --- |
+| JPEG / JPG | Yes | Raster format; useful for reducing quality and dimensions. |
+| PNG | Yes | Raster format; useful when dimensions are larger than the UI needs. |
+| WebP | Yes | Raster format; can be reduced before persistent cache writes. |
+| GIF / animated images | Depends on compressor support | Keep tests for your target format if animation matters. |
+| BMP and other raster formats | Depends on compressor support | Cache works; compression depends on the configured compressor. |
+| SVG | No | SVG is XML/vector data and is rendered by `flutter_svg`, not the raster decoder. |
+
+You can also provide your own compressor:
+
+```dart
+await AllImageCache.init(
+  compressor: MyImageCompressor(),
+  compressOptions: const ImageCompressOptions(
+    quality: 80,
+    maxWidth: 1600,
+  ),
+);
+```
+
+`compressor` overrides `enableCompression`. SVG files are not sent through the
+raster compression path.
+
 ## SVG support
 
 `CachedImage` intentionally stays raster-only. SVG is a different rendering path, so `all_image_cache` exposes `CachedSvgImage`.
@@ -413,6 +488,18 @@ Use a simpler widget if you only need `Image.network` with no persistence, no cu
 
 - [Example app](example)
 - [API reference](https://pub.dev/documentation/all_image_cache/latest/)
+
+## Contributors
+
+[![Contributors](https://contrib.rocks/image?repo=CriandoGames/all_image_cache)](https://github.com/CriandoGames/all_image_cache/graphs/contributors)
+
+Made with [contrib.rocks](https://contrib.rocks).
+
+## How to contribute
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+
+---
 
 ## License
 
