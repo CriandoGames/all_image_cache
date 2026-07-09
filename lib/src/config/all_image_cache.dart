@@ -1,0 +1,163 @@
+import 'package:all_box/all_box.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../data/data.dart';
+import '../domain/domain.dart';
+import '../engine/image_cache_manager.dart';
+
+/// Main public entry point for configuring and accessing the cache engine.
+///
+/// Call [init] once during app startup, then use [instance] anywhere.
+///
+/// PT-BR: ponto unico de entrada publico para configurar e acessar a engine
+/// de cache.
+class AllImageCache {
+  AllImageCache._();
+
+  static ImageCacheManager? _instance;
+
+  /// Engine configured by [init].
+  ///
+  /// Throws [StateError] when accessed before initialization.
+  ///
+  /// PT-BR: engine configurada por [init]. Lanca [StateError] antes da
+  /// inicializacao.
+  static ImageCacheManager get instance {
+    final manager = _instance;
+    if (manager == null) {
+      throw StateError(
+        'AllImageCache.init() precisa ser chamado (e aguardado) antes de '
+        'usar AllImageCache.instance — normalmente no main(), depois de '
+        'WidgetsFlutterBinding.ensureInitialized().',
+      );
+    }
+    return manager;
+  }
+
+  /// Whether [init] completed successfully.
+  ///
+  /// PT-BR: `true` depois que [init] completa com sucesso.
+  static bool get isInitialized => _instance != null;
+
+  /// Builds the production cache engine and stores it in [instance].
+  ///
+  /// Every dependency remains replaceable through public contracts.
+  ///
+  /// PT-BR: monta a engine de producao e armazena em [instance]. Todas as
+  /// dependencias podem ser trocadas por contratos publicos.
+  static Future<ImageCacheManager> init({
+    /// Optional directory used by the disk cache outside web.
+    ///
+    /// PT-BR: diretorio opcional usado pelo cache em disco fora do web.
+    String? cacheDirectoryPath,
+    String containerName = 'all_image_cache',
+
+    /// Maximum number of entries kept in L2. `null` means unlimited.
+    ///
+    /// PT-BR: limite de entradas em L2. `null` significa sem limite.
+    int? maxEntries = 200,
+
+    /// Maximum total L2 size in bytes. `null` means unlimited.
+    ///
+    /// PT-BR: limite total em bytes no L2. `null` significa sem limite.
+    int? maxSizeBytes,
+    CleanupStrategy cleanupStrategy = const LruCleanupStrategy(),
+
+    /// Maximum entries kept in the in-memory L1 cache.
+    ///
+    /// PT-BR: quantidade maxima de entradas no cache L1 em memoria.
+    int memoryCacheMaxEntries = 100,
+
+    /// Duration for opt-in negative caching of configured HTTP status codes.
+    ///
+    /// PT-BR: duracao do cache negativo opt-in para status HTTP configurados.
+    Duration? negativeCacheDuration,
+    Set<int> negativeCacheStatusCodes = const {404},
+
+    /// Enables optional compression before storing bytes.
+    ///
+    /// Ignored when [compressor] is provided directly.
+    ///
+    /// PT-BR: habilita compressao opcional antes de gravar bytes. Ignorado se
+    /// [compressor] for informado.
+    bool enableCompression = false,
+    ImageCompressOptions compressOptions = const ImageCompressOptions(),
+
+    /// Custom compressor. Overrides [enableCompression].
+    ///
+    /// PT-BR: compressor customizado; sobrepoe [enableCompression].
+    ImageCompressor? compressor,
+    CacheKeyGenerator? keyGenerator,
+    ImageCacheLogger logger = const NoopCacheLogger(),
+
+    /// Additional fetchers checked after the built-in network, file, and bytes
+    /// fetchers.
+    ///
+    /// PT-BR: fetchers adicionais verificados depois dos fetchers nativos.
+    List<ImageFetcher> extraFetchers = const [],
+  }) async {
+    final ImageCacheStore l2;
+    if (kIsWeb) {
+      l2 = AllBoxImageCacheStore(
+        metadata: InMemoryBoxPort<Map<String, dynamic>>(),
+        bytesStorage: InMemoryBytesStorage(),
+      );
+    } else {
+      final resolvedPath =
+          cacheDirectoryPath ?? (await getApplicationCacheDirectory()).path;
+
+      await AllBox.init(containerName, path: resolvedPath);
+
+      l2 = AllBoxImageCacheStore(
+        metadata: AllBoxMetadataPort(AllBox(containerName)),
+        bytesStorage: FileBytesStorage('$resolvedPath/blobs'),
+      );
+    }
+    final l1 = LruMemoryStore(maxEntries: memoryCacheMaxEntries);
+
+    final networkFetcher = NativeNetworkFetcher();
+    final fetchers = <ImageFetcher>[
+      networkFetcher,
+      const NativeFileFetcher(),
+      const BytesPassthroughFetcher(),
+      ...extraFetchers,
+    ];
+
+    final manager = ImageCacheManager(
+      l1: l1,
+      l2: l2,
+      fetchers: fetchers,
+      keyGenerator: keyGenerator ?? AllValidationsKeyGenerator(),
+      compressor:
+          compressor ??
+          (enableCompression
+              ? const AllImageCompressAdapter()
+              : const NoopImageCompressor()),
+      compressOptions: compressOptions,
+      cleanupStrategy: cleanupStrategy,
+      maxEntries: maxEntries,
+      maxSizeBytes: maxSizeBytes,
+      negativeCacheDuration: negativeCacheDuration,
+      negativeCacheStatusCodes: negativeCacheStatusCodes,
+      logger: logger,
+    );
+
+    _instance = manager;
+    return manager;
+  }
+
+  /// Overrides [instance] for tests.
+  ///
+  /// PT-BR: substitui [instance] em testes.
+  static void debugOverride(ImageCacheManager manager) {
+    _instance = manager;
+  }
+
+  /// Resets the singleton. Intended for tests.
+  ///
+  /// PT-BR: reseta o singleton. Use em testes.
+  static void debugReset() {
+    _instance = null;
+  }
+}
