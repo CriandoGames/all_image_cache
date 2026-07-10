@@ -364,4 +364,130 @@ void main() {
       expect((await l2.stats()).entryCount, 0);
     });
   });
+
+  group('ImageCacheManager - positive TTL', () {
+    test('ttl por chamada grava expiresAt em L1 e L2', () async {
+      final fetcher = _FakeNetworkFetcher();
+      final l1 = LruMemoryStore();
+      final l2 = LruMemoryStore();
+      final manager = ImageCacheManager(
+        l1: l1,
+        l2: l2,
+        fetchers: [fetcher],
+        keyGenerator: ValidationKeyGenerator(),
+      );
+      const source = NetworkImageSource('https://x.com/avatar.png');
+      final key = ValidationKeyGenerator().generate(source);
+
+      await manager.getBytes(source, ttl: const Duration(days: 7));
+
+      final memory = await l1.read(key);
+      final disk = await l2.read(key);
+
+      expect(memory!.meta.expiresAt, isNotNull);
+      expect(disk!.meta.expiresAt, isNotNull);
+      expect(disk.meta.expiresAt!.isAfter(DateTime.now()), isTrue);
+    });
+
+    test('ttl positivo adota entrada antiga sem expiresAt', () async {
+      final fetcher = _FakeNetworkFetcher();
+      final l1 = LruMemoryStore();
+      final l2 = LruMemoryStore();
+      final manager = ImageCacheManager(
+        l1: l1,
+        l2: l2,
+        fetchers: [fetcher],
+        keyGenerator: ValidationKeyGenerator(),
+      );
+      const source = NetworkImageSource('https://x.com/legacy.png');
+      final key = ValidationKeyGenerator().generate(source);
+
+      await manager.getBytes(source);
+      expect((await l2.read(key))!.meta.expiresAt, isNull);
+
+      await manager.getBytes(source, ttl: const Duration(days: 1));
+
+      expect(fetcher.callCount, 1);
+      expect((await l1.read(key))!.meta.expiresAt, isNotNull);
+      expect((await l2.read(key))!.meta.expiresAt, isNotNull);
+    });
+
+    test('Duration.zero ignora entrada antiga sem expiresAt', () async {
+      final fetcher = _FakeNetworkFetcher();
+      final manager = ImageCacheManager(
+        l1: LruMemoryStore(),
+        l2: LruMemoryStore(),
+        fetchers: [fetcher],
+        keyGenerator: ValidationKeyGenerator(),
+      );
+      const source = NetworkImageSource('https://x.com/legacy-zero.png');
+
+      await manager.getBytes(source);
+      await manager.getBytes(source, ttl: Duration.zero);
+
+      expect(fetcher.callCount, 2);
+    });
+
+    test('defaultTtl expira entrada positiva e forca novo fetch', () async {
+      final fetcher = _FakeNetworkFetcher();
+      final manager = ImageCacheManager(
+        l1: LruMemoryStore(),
+        l2: LruMemoryStore(),
+        fetchers: [fetcher],
+        keyGenerator: ValidationKeyGenerator(),
+        defaultTtl: Duration.zero,
+      );
+      const source = NetworkImageSource('https://x.com/feed.png');
+
+      await manager.getBytes(source);
+      await Future<void>.delayed(Duration.zero);
+      await manager.getBytes(source);
+
+      expect(fetcher.callCount, 2);
+    });
+
+    test('ttlResolver fornece TTL quando a chamada nao informa um', () async {
+      final fetcher = _FakeNetworkFetcher();
+      final manager = ImageCacheManager(
+        l1: LruMemoryStore(),
+        l2: LruMemoryStore(),
+        fetchers: [fetcher],
+        keyGenerator: ValidationKeyGenerator(),
+        ttlResolver: (source) =>
+            source is NetworkImageSource && source.url.contains('/avatar/')
+            ? Duration.zero
+            : null,
+      );
+
+      const avatar = NetworkImageSource('https://x.com/avatar/1.png');
+      const banner = NetworkImageSource('https://x.com/banner/1.png');
+
+      await manager.getBytes(avatar);
+      await Future<void>.delayed(Duration.zero);
+      await manager.getBytes(avatar);
+      await manager.getBytes(banner);
+      await manager.getBytes(banner);
+
+      expect(fetcher.callCount, 3);
+    });
+
+    test('ttl por chamada tem prioridade sobre resolver e default', () async {
+      final fetcher = _FakeNetworkFetcher();
+      final manager = ImageCacheManager(
+        l1: LruMemoryStore(),
+        l2: LruMemoryStore(),
+        fetchers: [fetcher],
+        keyGenerator: ValidationKeyGenerator(),
+        defaultTtl: Duration.zero,
+        ttlResolver: (_) => Duration.zero,
+      );
+      const source = NetworkImageSource('https://x.com/override.png');
+
+      await manager.getBytes(source, ttl: const Duration(days: 1));
+      await Future<void>.delayed(Duration.zero);
+      await manager.getBytes(source, ttl: const Duration(days: 1));
+
+      expect(fetcher.callCount, 1);
+    });
+  });
 }

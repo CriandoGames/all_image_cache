@@ -33,6 +33,8 @@ class ImageCacheManager {
     CleanupStrategy cleanupStrategy = const NoCleanupStrategy(),
     int? maxEntries,
     int? maxSizeBytes,
+    Duration? defaultTtl,
+    CacheTtlResolver? ttlResolver,
     Duration? negativeCacheDuration,
     Set<int> negativeCacheStatusCodes = const {404},
     ImageCacheLogger logger = const NoopCacheLogger(),
@@ -45,6 +47,8 @@ class ImageCacheManager {
        _cleanupStrategy = cleanupStrategy,
        _maxEntries = maxEntries,
        _maxSizeBytes = maxSizeBytes,
+       _defaultTtl = defaultTtl,
+       _ttlResolver = ttlResolver,
        _negativeCacheDuration = negativeCacheDuration,
        _negativeCacheStatusCodes = negativeCacheStatusCodes,
        _logger = logger;
@@ -58,6 +62,8 @@ class ImageCacheManager {
   final CleanupStrategy _cleanupStrategy;
   final int? _maxEntries;
   final int? _maxSizeBytes;
+  final Duration? _defaultTtl;
+  final CacheTtlResolver? _ttlResolver;
   final Duration? _negativeCacheDuration;
   final Set<int> _negativeCacheStatusCodes;
   final ImageCacheLogger _logger;
@@ -80,6 +86,7 @@ class ImageCacheManager {
   /// parando no primeiro hit valido.
   Future<Uint8List> getBytes(
     ImageSource source, {
+    Duration? ttl,
     FetchProgressCallback? onProgress,
   }) {
     final key = _keyGenerator.generate(source);
@@ -96,7 +103,7 @@ class ImageCacheManager {
     final existing = _inFlight[key];
     if (existing != null) return existing;
 
-    final future = _resolve(key, source, onProgress).whenComplete(() {
+    final future = _resolve(key, source, ttl, onProgress).whenComplete(() {
       _inFlight.remove(key);
     });
     _inFlight[key] = future;
@@ -111,31 +118,39 @@ class ImageCacheManager {
   /// bytes retornados.
   Future<void> precache(
     ImageSource source, {
+    Duration? ttl,
     FetchProgressCallback? onProgress,
   }) async {
-    await getBytes(source, onProgress: onProgress);
+    await getBytes(source, ttl: ttl, onProgress: onProgress);
   }
 
   Future<Uint8List> _resolve(
     String key,
     ImageSource source,
+    Duration? ttl,
     FetchProgressCallback? onProgress,
   ) async {
+    final effectiveTtl = _ttlFor(source, ttl);
     final memoryHit = await _l1.read(key);
-    if (memoryHit != null && !memoryHit.meta.isExpired) {
+    if (memoryHit != null && _isUsableHit(memoryHit, effectiveTtl)) {
+      await _adoptTtlIfNeeded(key, memoryHit, effectiveTtl);
       _logger.log(CacheEvent(CacheEventType.hitMemory, key: key));
       return memoryHit.bytes;
     }
 
     final diskHit = await _l2.read(key);
-    if (diskHit != null && !diskHit.meta.isExpired) {
+    if (diskHit != null && _isUsableHit(diskHit, effectiveTtl)) {
       _logger.log(CacheEvent(CacheEventType.hitDisk, key: key));
+      final expiresAt = _expiresAtFor(diskHit, effectiveTtl);
       await _l2.touch(key);
+      if (diskHit.meta.expiresAt == null && expiresAt != null) {
+        await _l2.write(key, diskHit.bytes, expiresAt: expiresAt);
+      }
       // Repopula L1 pra próxima leitura não precisar tocar disco de novo.
       await _l1.write(
         key,
         diskHit.bytes,
-        expiresAt: diskHit.meta.expiresAt,
+        expiresAt: expiresAt,
         etag: diskHit.meta.etag,
       );
       return diskHit.bytes;
@@ -143,7 +158,12 @@ class ImageCacheManager {
 
     _logger.log(CacheEvent(CacheEventType.miss, key: key));
     try {
-      return await _fetchCompressAndStore(key, source, onProgress);
+      return await _fetchCompressAndStore(
+        key,
+        source,
+        effectiveTtl,
+        onProgress,
+      );
     } catch (_) {
       final staleHit = diskHit ?? memoryHit;
       if (staleHit == null) rethrow;
@@ -155,6 +175,7 @@ class ImageCacheManager {
   Future<Uint8List> _fetchCompressAndStore(
     String key,
     ImageSource source,
+    Duration? ttl,
     FetchProgressCallback? onProgress,
   ) async {
     final fetcher = _fetchers.where((f) => f.canFetch(source)).firstOrNull;
@@ -200,8 +221,9 @@ class ImageCacheManager {
       );
     }
 
-    await _l2.write(key, finalBytes);
-    await _l1.write(key, finalBytes);
+    final expiresAt = ttl == null ? null : DateTime.now().add(ttl);
+    await _l2.write(key, finalBytes, expiresAt: expiresAt);
+    await _l1.write(key, finalBytes, expiresAt: expiresAt);
     _logger.log(
       CacheEvent(
         CacheEventType.stored,
@@ -291,6 +313,34 @@ class ImageCacheManager {
         data: {'statusCode': error.statusCode},
       ),
     );
+  }
+
+  Duration? _ttlFor(ImageSource source, Duration? ttl) {
+    return ttl ?? _ttlResolver?.call(source) ?? _defaultTtl;
+  }
+
+  bool _isUsableHit(CachedImageData hit, Duration? ttl) {
+    if (ttl != null && ttl <= Duration.zero) return false;
+    if (hit.meta.isExpired) return false;
+    if (hit.meta.expiresAt != null || ttl == null) return true;
+    return true;
+  }
+
+  DateTime? _expiresAtFor(CachedImageData hit, Duration? ttl) {
+    if (hit.meta.expiresAt != null) return hit.meta.expiresAt;
+    if (ttl == null) return null;
+    return DateTime.now().add(ttl);
+  }
+
+  Future<void> _adoptTtlIfNeeded(
+    String key,
+    CachedImageData hit,
+    Duration? ttl,
+  ) async {
+    final expiresAt = _expiresAtFor(hit, ttl);
+    if (hit.meta.expiresAt != null || expiresAt == null) return;
+    await _l1.write(key, hit.bytes, expiresAt: expiresAt);
+    await _l2.write(key, hit.bytes, expiresAt: expiresAt);
   }
 }
 

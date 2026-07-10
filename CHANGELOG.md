@@ -1,3 +1,9 @@
+## 0.0.3
+
+* Added optional positive-cache TTL per request, default TTL, and TTL resolver.
+* Documented TTL usage for images that can change while keeping the same URL.
+* Fixed README image and language links for pub.dev rendering.
+
 ## 0.0.2
 
 * Updated dependency constraints.

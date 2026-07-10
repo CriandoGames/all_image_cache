@@ -5,6 +5,7 @@ library;
 
 export 'contracts/cache_key_generator.dart';
 export 'contracts/cache_logger.dart';
+export 'contracts/cache_ttl_resolver.dart';
 export 'contracts/cleanup_strategy.dart';
 export 'contracts/image_cache_store.dart';
 export 'contracts/image_compressor.dart';

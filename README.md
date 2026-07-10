@@ -1,15 +1,15 @@
 # all_image_cache
 
-[Português](README.pt_BR.md) | English
+[Portugues](https://github.com/CriandoGames/all_image_cache/blob/main/README.pt_BR.md) | English
 
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![75 tests](https://img.shields.io/badge/tests-75-brightgreen)
+![81 tests](https://img.shields.io/badge/tests-81-brightgreen)
 
 Production-ready image caching for Flutter: memory + disk cache, network/file/bytes sources, SVG support, optional compression, stale fallback, negative caching, and widgets that are easy to test.
 
-![all_image_cache hero](doc/assets/all_image_cache_hero.png)
+![all_image_cache hero](https://raw.githubusercontent.com/CriandoGames/all_image_cache/main/doc/assets/all_image_cache_hero.png)
 
 ## Table of contents
 
@@ -40,6 +40,7 @@ Production-ready image caching for Flutter: memory + disk cache, network/file/by
 - Header-aware cache keys - authenticated image requests do not accidentally share cached bytes.
 - Optional compression - plug `all_image_compress` or your own `ImageCompressor`.
 - Stale fallback - expired bytes can still be returned when refresh fails.
+- Positive TTL - opt-in expiration per image, by default, or through a source-based resolver.
 - Negative caching - opt-in cache for known HTTP errors such as 404.
 - Web-aware defaults - web uses an in-memory L2 store by default.
 - Testable by design - the engine depends on contracts, so tests can inject fakes without real network or disk.
@@ -52,7 +53,7 @@ flutter pub add all_image_cache
 
 ```yaml
 dependencies:
-  all_image_cache: ^0.0.1
+  all_image_cache: ^0.0.3
 ```
 
 ```dart
@@ -212,10 +213,39 @@ CachedImage.network(
   headers: {
     'Authorization': 'Bearer $token',
   },
+  ttl: const Duration(hours: 6),
 )
 ```
 
-### 9. Use it where Flutter requires `ImageProvider`
+### 9. Use TTL for images that can change
+
+By default, positive image entries do not expire by time. They are reused until
+the URL/cache key changes, the entry is evicted by cleanup, or the cache is
+cleared.
+
+For images that may change while keeping the same URL, pass a TTL:
+
+```dart
+CachedImage.network(
+  'https://api.example.com/me/avatar',
+  ttl: const Duration(hours: 6),
+)
+```
+
+For the direct manager API:
+
+```dart
+final bytes = await AllImageCache.instance.getBytes(
+  const NetworkImageSource('https://api.example.com/me/avatar'),
+  ttl: const Duration(hours: 6),
+);
+```
+
+When the backend can provide a version, prefer versioned URLs such as
+`?v=updatedAt` or `?v=hash`. TTL is useful as a fallback for URLs that cannot be
+versioned.
+
+### 10. Use it where Flutter requires `ImageProvider`
 
 Use `CachedImageProvider` for raster images in APIs like `DecorationImage`.
 
@@ -225,6 +255,7 @@ Container(
     image: DecorationImage(
       image: CachedImageProvider(
         NetworkImageSource('https://example.com/background.jpg'),
+        ttl: Duration(days: 7),
       ),
       fit: BoxFit.cover,
     ),
@@ -322,6 +353,14 @@ await AllImageCache.init(
   maxEntries: 300,
   maxSizeBytes: 200 * 1024 * 1024,
   memoryCacheMaxEntries: 120,
+  defaultTtl: const Duration(days: 7),
+  ttlResolver: (source) {
+    if (source is NetworkImageSource &&
+        source.url.contains('/avatar/')) {
+      return const Duration(hours: 6);
+    }
+    return null;
+  },
   enableCompression: true,
   negativeCacheDuration: const Duration(minutes: 5),
   negativeCacheStatusCodes: const {404},
@@ -486,7 +525,7 @@ Use a simpler widget if you only need `Image.network` with no persistence, no cu
 
 ## Documentation
 
-- [Example app](example)
+- [Example app](https://github.com/CriandoGames/all_image_cache/tree/main/example)
 - [API reference](https://pub.dev/documentation/all_image_cache/latest/)
 
 ## Contributors
@@ -497,7 +536,7 @@ Made with [contrib.rocks](https://contrib.rocks).
 
 ## How to contribute
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+Contributions are welcome. Read [CONTRIBUTING.md](https://github.com/CriandoGames/all_image_cache/blob/main/CONTRIBUTING.md) to get started.
 
 ---
 

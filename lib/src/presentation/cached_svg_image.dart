@@ -28,6 +28,7 @@ class CachedSvgImage extends StatefulWidget {
     super.key,
     required this.source,
     this.manager,
+    this.ttl,
     this.width,
     this.height,
     this.fit = BoxFit.contain,
@@ -44,6 +45,7 @@ class CachedSvgImage extends StatefulWidget {
     super.key,
     Map<String, String>? headers,
     this.manager,
+    this.ttl,
     this.width,
     this.height,
     this.fit = BoxFit.contain,
@@ -59,6 +61,7 @@ class CachedSvgImage extends StatefulWidget {
     String path, {
     super.key,
     this.manager,
+    this.ttl,
     this.width,
     this.height,
     this.fit = BoxFit.contain,
@@ -75,6 +78,7 @@ class CachedSvgImage extends StatefulWidget {
     required String uniqueKey,
     super.key,
     this.manager,
+    this.ttl,
     this.width,
     this.height,
     this.fit = BoxFit.contain,
@@ -90,6 +94,12 @@ class CachedSvgImage extends StatefulWidget {
 
   /// `null` = usa [AllImageCache.instance].
   final ImageCacheManager? manager;
+
+  /// Optional positive-cache TTL for this SVG.
+  ///
+  /// `null` delegates to the manager policy. If the manager also has no TTL
+  /// policy, the SVG does not expire by time.
+  final Duration? ttl;
 
   final double? width;
   final double? height;
@@ -120,14 +130,15 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
   void didUpdateWidget(covariant CachedSvgImage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.source != widget.source ||
-        oldWidget.manager != widget.manager) {
+        oldWidget.manager != widget.manager ||
+        oldWidget.ttl != widget.ttl) {
       _load();
     }
   }
 
   void _load() {
     final manager = widget.manager ?? AllImageCache.instance;
-    _future = manager.getBytes(widget.source);
+    _future = manager.getBytes(widget.source, ttl: widget.ttl);
   }
 
   @override

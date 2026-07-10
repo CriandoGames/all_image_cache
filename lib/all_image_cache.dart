@@ -56,6 +56,7 @@ library;
 
 export 'src/domain/contracts/cache_key_generator.dart';
 export 'src/domain/contracts/cache_logger.dart';
+export 'src/domain/contracts/cache_ttl_resolver.dart';
 export 'src/domain/contracts/cleanup_strategy.dart';
 export 'src/domain/contracts/image_cache_store.dart';
 export 'src/domain/contracts/image_compressor.dart';

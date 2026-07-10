@@ -64,6 +64,22 @@ class AllImageCache {
     int? maxSizeBytes,
     CleanupStrategy cleanupStrategy = const LruCleanupStrategy(),
 
+    /// Default positive-cache TTL. `null` preserves the current behavior:
+    /// images do not expire by time unless a per-call TTL or [ttlResolver]
+    /// provides one.
+    ///
+    /// PT-BR: TTL padrao para cache positivo. `null` mantem o comportamento
+    /// atual: imagens nao expiram por tempo, exceto quando a chamada ou o
+    /// [ttlResolver] informar um TTL.
+    Duration? defaultTtl,
+
+    /// Optional source-based TTL policy. It is used when a call does not pass a
+    /// TTL explicitly. Returning `null` falls back to [defaultTtl].
+    ///
+    /// PT-BR: politica opcional de TTL por fonte. E usada quando a chamada nao
+    /// informa TTL explicitamente. Retornar `null` usa [defaultTtl].
+    CacheTtlResolver? ttlResolver,
+
     /// Maximum entries kept in the in-memory L1 cache.
     ///
     /// PT-BR: quantidade maxima de entradas no cache L1 em memoria.
@@ -138,6 +154,8 @@ class AllImageCache {
       cleanupStrategy: cleanupStrategy,
       maxEntries: maxEntries,
       maxSizeBytes: maxSizeBytes,
+      defaultTtl: defaultTtl,
+      ttlResolver: ttlResolver,
       negativeCacheDuration: negativeCacheDuration,
       negativeCacheStatusCodes: negativeCacheStatusCodes,
       logger: logger,

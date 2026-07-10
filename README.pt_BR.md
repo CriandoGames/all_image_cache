@@ -1,15 +1,15 @@
 # all_image_cache
 
-Português | [English](README.md)
+Portugues | [English](https://github.com/CriandoGames/all_image_cache/blob/main/README.md)
 
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![75 testes](https://img.shields.io/badge/tests-75-brightgreen)
+![81 testes](https://img.shields.io/badge/tests-81-brightgreen)
 
 Cache de imagens para Flutter com L1 em memoria, L2 persistente, fontes de rede/arquivo/bytes, suporte SVG, compressao opcional, fallback stale, cache negativo e widgets prontos para producao.
 
-![all_image_cache hero](doc/assets/all_image_cache_hero.png)
+![all_image_cache hero](https://raw.githubusercontent.com/CriandoGames/all_image_cache/main/doc/assets/all_image_cache_hero.png)
 
 ## Instalacao
 
@@ -168,10 +168,39 @@ CachedImage.network(
   headers: {
     'Authorization': 'Bearer $token',
   },
+  ttl: const Duration(hours: 6),
 )
 ```
 
-### 9. Use onde Flutter pede `ImageProvider`
+### 9. Use TTL em imagens que podem mudar
+
+Por padrao, entradas positivas de imagem nao expiram por tempo. Elas sao
+reutilizadas ate a URL/chave mudar, a entrada sair por limpeza, ou o cache ser
+limpo.
+
+Para imagens que podem mudar mantendo a mesma URL, informe um TTL:
+
+```dart
+CachedImage.network(
+  'https://api.example.com/me/avatar',
+  ttl: const Duration(hours: 6),
+)
+```
+
+Na API direta:
+
+```dart
+final bytes = await AllImageCache.instance.getBytes(
+  const NetworkImageSource('https://api.example.com/me/avatar'),
+  ttl: const Duration(hours: 6),
+);
+```
+
+Quando o backend puder enviar versao, prefira URLs versionadas como
+`?v=updatedAt` ou `?v=hash`. TTL ajuda como fallback para URLs que nao podem ser
+versionadas.
+
+### 10. Use onde Flutter pede `ImageProvider`
 
 Use `CachedImageProvider` para imagens raster em APIs como `DecorationImage`.
 
@@ -181,6 +210,7 @@ Container(
     image: DecorationImage(
       image: CachedImageProvider(
         NetworkImageSource('https://example.com/background.jpg'),
+        ttl: Duration(days: 7),
       ),
       fit: BoxFit.cover,
     ),
@@ -219,6 +249,7 @@ Resumo:
 
 - cache L1 em memoria + L2 persistente;
 - chaves de cache sensiveis a headers;
+- TTL positivo opcional por imagem, default global ou resolver por fonte;
 - SVG separado do decoder raster;
 - compressao opcional;
 - fallback stale quando refresh falha;
@@ -232,6 +263,14 @@ await AllImageCache.init(
   maxEntries: 300,
   maxSizeBytes: 200 * 1024 * 1024,
   memoryCacheMaxEntries: 120,
+  defaultTtl: const Duration(days: 7),
+  ttlResolver: (source) {
+    if (source is NetworkImageSource &&
+        source.url.contains('/avatar/')) {
+      return const Duration(hours: 6);
+    }
+    return null;
+  },
   enableCompression: true,
   negativeCacheDuration: const Duration(minutes: 5),
   negativeCacheStatusCodes: const {404},
@@ -317,7 +356,7 @@ Feito com [contrib.rocks](https://contrib.rocks).
 
 ## Como contribuir
 
-Contribuicoes sao bem-vindas! Leia [CONTRIBUTING.md](CONTRIBUTING.md) para comecar.
+Contribuicoes sao bem-vindas! Leia [CONTRIBUTING.md](https://github.com/CriandoGames/all_image_cache/blob/main/CONTRIBUTING.md) para comecar.
 
 ---
 

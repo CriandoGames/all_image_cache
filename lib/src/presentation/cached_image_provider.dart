@@ -20,10 +20,16 @@ import '../engine/image_cache_manager.dart';
 /// Se [manager] não for informado, usa [AllImageCache.instance] (é
 /// preciso ter chamado `AllImageCache.init()` antes).
 class CachedImageProvider extends ImageProvider<CachedImageProvider> {
-  const CachedImageProvider(this.source, {this.manager, this.scale = 1.0});
+  const CachedImageProvider(
+    this.source, {
+    this.manager,
+    this.ttl,
+    this.scale = 1.0,
+  });
 
   final ImageSource source;
   final ImageCacheManager? manager;
+  final Duration? ttl;
   final double scale;
 
   @override
@@ -50,7 +56,7 @@ class CachedImageProvider extends ImageProvider<CachedImageProvider> {
     final effectiveManager = key.manager ?? AllImageCache.instance;
     final Uint8List bytes;
     try {
-      bytes = await effectiveManager.getBytes(key.source);
+      bytes = await effectiveManager.getBytes(key.source, ttl: key.ttl);
     } catch (error, stackTrace) {
       scheduleMicrotask(() {
         PaintingBinding.instance.imageCache.evict(key);
@@ -72,12 +78,13 @@ class CachedImageProvider extends ImageProvider<CachedImageProvider> {
   bool operator ==(Object other) =>
       other is CachedImageProvider &&
       other.source == source &&
+      other.ttl == ttl &&
       other.scale == scale;
 
   @override
-  int get hashCode => Object.hash(source, scale);
+  int get hashCode => Object.hash(source, ttl, scale);
 
   @override
   String toString() =>
-      'CachedImageProvider(${source.runtimeType}, scale: $scale)';
+      'CachedImageProvider(${source.runtimeType}, ttl: $ttl, scale: $scale)';
 }
