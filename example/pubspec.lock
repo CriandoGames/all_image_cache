@@ -15,15 +15,15 @@ packages:
       path: ".."
       relative: true
     source: path
-    version: "0.0.1"
+    version: "0.0.2"
   all_image_compress:
     dependency: transitive
     description:
       name: all_image_compress
-      sha256: "2e5920a2f4599c6ad57a13dd77c475409be26b35ca39236f1adeb52c2499cb00"
+      sha256: "0f445d2cbb8a0ab1c855fbf070afcde1d9250976bccfae5574c7fbcbb251d562"
       url: "https://pub.dev"
     source: hosted
-    version: "1.0.1"
+    version: "1.0.2"
   all_validations_br:
     dependency: transitive
     description:
