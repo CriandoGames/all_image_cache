@@ -5,17 +5,17 @@ packages:
     dependency: transitive
     description:
       name: all_box
-      sha256: f61a0445218a4d7eba4b3cf92ef0f857b538e7efb6a7b8c247c37b990e8d7db0
+      sha256: "9d581e9374453347cb1e7ede422313b1ffd8f0ec762dc7dd3f02afb60e160ed2"
       url: "https://pub.dev"
     source: hosted
-    version: "0.4.0"
+    version: "0.6.0"
   all_image_cache:
     dependency: "direct main"
     description:
       path: ".."
       relative: true
     source: path
-    version: "0.0.2"
+    version: "0.0.4"
   all_image_compress:
     dependency: transitive
     description:

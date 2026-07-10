@@ -1,3 +1,7 @@
+## 0.0.4
+
+* Updated `all_box` to `^0.6.0`.
+
 ## 0.0.3
 
 * Added optional positive-cache TTL per request, default TTL, and TTL resolver.
