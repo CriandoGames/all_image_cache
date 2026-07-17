@@ -1,6 +1,6 @@
 name: all_image_cache
 description: "Flutter image cache with memory/disk layers, network/file/bytes sources, SVG support, optional compression, stale fallback, and production-ready widgets."
-version: 0.0.4
+version: 0.0.5
 homepage: https://opensource.tatamemaster.com.br
 topics:
   - cache
@@ -16,7 +16,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  all_box: ^0.6.0
+  all_box: ">=0.6.0 <2.0.0"
   all_image_compress: ^1.0.2
   all_validations_br: ^4.5.0
   path_provider: ^2.1.5

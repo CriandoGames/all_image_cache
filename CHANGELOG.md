@@ -1,3 +1,7 @@
+## 0.0.5
+
+* Relaxed `all_box` constraint to accept versions `>=0.6.0 <2.0.0`.
+
 ## 0.0.4
 
 * Updated `all_box` to `^0.6.0`.
