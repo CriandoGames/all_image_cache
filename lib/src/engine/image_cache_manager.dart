@@ -189,7 +189,7 @@ class ImageCacheManager {
         _expiresAtFor(memoryHit, effectiveTtl),
       );
       _logger.log(CacheEvent(CacheEventType.hitMemory, key: key));
-      return memoryHit.bytes;
+      return _readOnly(memoryHit.bytes);
     }
 
     final diskHit = await _l2.read(key);
@@ -214,7 +214,7 @@ class ImageCacheManager {
         );
       });
       _recordProviderExpiry(key, effectiveTtl, expiresAt);
-      return diskHit.bytes;
+      return _readOnly(diskHit.bytes);
     }
 
     _logger.log(CacheEvent(CacheEventType.miss, key: key));
@@ -231,7 +231,7 @@ class ImageCacheManager {
       if (staleHit == null) rethrow;
       _recordProviderExpiry(key, effectiveTtl, DateTime.now());
       _logger.log(CacheEvent(CacheEventType.hitStale, key: key));
-      return staleHit.bytes;
+      return _readOnly(staleHit.bytes);
     }
   }
 
@@ -288,13 +288,14 @@ class ImageCacheManager {
     }
 
     final expiresAt = ttl == null ? null : DateTime.now().add(ttl);
-    final stored = await _withKeyMutation(key, () async {
-      if (!_isCurrent(key, generation)) return false;
-      await _l2.write(key, finalBytes, expiresAt: expiresAt);
-      await _l1.write(key, finalBytes, expiresAt: expiresAt);
-      return true;
+    final storedBytes = await _withKeyMutation(key, () async {
+      if (!_isCurrent(key, generation)) return null;
+      final cacheBytes = Uint8List.fromList(finalBytes);
+      await _l2.write(key, cacheBytes, expiresAt: expiresAt);
+      await _l1.write(key, cacheBytes, expiresAt: expiresAt);
+      return cacheBytes;
     });
-    if (!stored) return finalBytes;
+    if (storedBytes == null) return _readOnly(finalBytes);
     _recordProviderExpiry(key, ttl, expiresAt);
     _logger.log(
       CacheEvent(
@@ -305,7 +306,7 @@ class ImageCacheManager {
     );
 
     await _runCleanup();
-    return finalBytes;
+    return _readOnly(storedBytes);
   }
 
   /// Insere bytes diretamente no cache, sem passar por fetch — útil pra
@@ -316,25 +317,47 @@ class ImageCacheManager {
     Uint8List bytes, {
     DateTime? expiresAt,
   }) async {
+    _invalidateKey(key);
     final generation = _generationFor(key);
-    final finalBytes = _looksLikeSvg(bytes)
-        ? bytes
-        : await _compressor.compress(bytes, _compressOptions);
-    final stored = await _withKeyMutation(key, () async {
-      if (!_isCurrent(key, generation)) return false;
-      await _l2.write(key, finalBytes, expiresAt: expiresAt);
-      await _l1.write(key, finalBytes, expiresAt: expiresAt);
-      return true;
-    });
-    if (!stored) return;
-    _logger.log(
-      CacheEvent(
-        CacheEventType.stored,
-        key: key,
-        data: {'bytes': finalBytes.length},
-      ),
+    _activeOperations[key] = (_activeOperations[key] ?? 0) + 1;
+    try {
+      final finalBytes = _looksLikeSvg(bytes)
+          ? bytes
+          : await _compressor.compress(bytes, _compressOptions);
+      final stored = await _withKeyMutation(key, () async {
+        if (!_isCurrent(key, generation)) return false;
+        final cacheBytes = Uint8List.fromList(finalBytes);
+        await _l2.write(key, cacheBytes, expiresAt: expiresAt);
+        await _l1.write(key, cacheBytes, expiresAt: expiresAt);
+        return true;
+      });
+      if (!stored) return;
+      _logger.log(
+        CacheEvent(
+          CacheEventType.stored,
+          key: key,
+          data: {'bytes': finalBytes.length},
+        ),
+      );
+      await _runCleanup();
+    } finally {
+      _finishOperation(key);
+    }
+  }
+
+  /// Stores bytes for [source] without exposing cache-key generation to the
+  /// caller. It has the same authoritative invalidation semantics as
+  /// [putBytes].
+  Future<void> putSourceBytes(
+    ImageSource source,
+    Uint8List bytes, {
+    DateTime? expiresAt,
+  }) {
+    return putBytes(
+      _keyGenerator.generate(source),
+      bytes,
+      expiresAt: expiresAt,
     );
-    await _runCleanup();
   }
 
   Future<void> evict(String key) async {
@@ -569,3 +592,5 @@ bool _looksLikeSvg(Uint8List bytes) {
   return normalized.startsWith('<svg') ||
       (normalized.startsWith('<?xml') && normalized.contains('<svg'));
 }
+
+Uint8List _readOnly(Uint8List bytes) => bytes.asUnmodifiableView();

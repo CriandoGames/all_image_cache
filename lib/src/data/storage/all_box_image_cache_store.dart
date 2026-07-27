@@ -34,6 +34,11 @@ class AllBoxImageCacheStore implements ImageCacheStore {
       await _metadata.delete(key);
       return null;
     }
+    if (bytes.length != record['sizeBytes']) {
+      await _bytesStorage.delete(key);
+      await _metadata.delete(key);
+      return null;
+    }
     return CachedImageData(bytes, _metaOf(key, record));
   }
 
@@ -46,13 +51,18 @@ class AllBoxImageCacheStore implements ImageCacheStore {
   }) async {
     final now = DateTime.now();
     await _bytesStorage.write(key, bytes);
-    await _metadata.put(key, <String, dynamic>{
-      'sizeBytes': bytes.length,
-      'createdAt': now.millisecondsSinceEpoch,
-      'touchedAt': now.millisecondsSinceEpoch,
-      'expiresAt': expiresAt?.millisecondsSinceEpoch,
-      'etag': etag,
-    });
+    try {
+      await _metadata.put(key, <String, dynamic>{
+        'sizeBytes': bytes.length,
+        'createdAt': now.millisecondsSinceEpoch,
+        'touchedAt': now.millisecondsSinceEpoch,
+        'expiresAt': expiresAt?.millisecondsSinceEpoch,
+        'etag': etag,
+      });
+    } catch (_) {
+      await _bytesStorage.delete(key);
+      rethrow;
+    }
   }
 
   @override

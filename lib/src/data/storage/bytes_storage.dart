@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+
+import '../hash/local_sha256.dart';
 
 /// Armazenamento dos BYTES da imagem — deliberadamente separado do
 /// metadado (ver [AllBoxImageCacheStore] pra entender o porquê). Um
@@ -46,7 +49,10 @@ class FileBytesStorage implements BytesStorage {
 
   final String directoryPath;
 
-  File _fileFor(String key) => File('$directoryPath/$key');
+  File _fileFor(String key) {
+    final fileName = '${localSha256Hex(utf8.encode(key))}.blob';
+    return File('$directoryPath${Platform.pathSeparator}$fileName');
+  }
 
   @override
   Future<Uint8List?> read(String key) async {

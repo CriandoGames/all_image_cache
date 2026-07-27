@@ -12,15 +12,25 @@ class TtlCleanupStrategy implements CleanupStrategy {
     required int? maxEntries,
     required int? maxSizeBytes,
   }) {
+    if (_alreadyWithinLimits(entries, maxEntries, maxSizeBytes)) {
+      return const [];
+    }
+    if (maxSizeBytes == null && maxEntries != null) {
+      return _selectCountOnly(
+        entries,
+        entries.length - maxEntries,
+        _byExpirySoonestFirst,
+      );
+    }
     final sorted = [...entries]..sort(_byExpirySoonestFirst);
     return _selectUntilWithinLimits(sorted, maxEntries, maxSizeBytes);
   }
 
   int _byExpirySoonestFirst(CacheEntryMeta a, CacheEntryMeta b) {
-    final aExpiry =
-        a.expiresAt ?? DateTime.now().add(const Duration(days: 3650));
-    final bExpiry =
-        b.expiresAt ?? DateTime.now().add(const Duration(days: 3650));
+    final aExpiry = a.expiresAt;
+    final bExpiry = b.expiresAt;
+    if (aExpiry == null) return bExpiry == null ? 0 : 1;
+    if (bExpiry == null) return -1;
     return aExpiry.compareTo(bExpiry);
   }
 }
@@ -37,10 +47,69 @@ class LruCleanupStrategy implements CleanupStrategy {
     required int? maxEntries,
     required int? maxSizeBytes,
   }) {
-    final sorted = [...entries]
-      ..sort((a, b) => a.touchedAt.compareTo(b.touchedAt));
+    if (_alreadyWithinLimits(entries, maxEntries, maxSizeBytes)) {
+      return const [];
+    }
+    if (maxSizeBytes == null && maxEntries != null) {
+      return _selectCountOnly(
+        entries,
+        entries.length - maxEntries,
+        _byTouchedOldestFirst,
+      );
+    }
+    final sorted = [...entries]..sort(_byTouchedOldestFirst);
     return _selectUntilWithinLimits(sorted, maxEntries, maxSizeBytes);
   }
+
+  int _byTouchedOldestFirst(CacheEntryMeta a, CacheEntryMeta b) {
+    return a.touchedAt.compareTo(b.touchedAt);
+  }
+}
+
+List<String> _selectCountOnly(
+  List<CacheEntryMeta> entries,
+  int count,
+  int Function(CacheEntryMeta a, CacheEntryMeta b) compare,
+) {
+  if (count <= 0) return const [];
+  if (count * 4 > entries.length) {
+    final sorted = [...entries]..sort(compare);
+    return sorted.take(count).map((entry) => entry.key).toList(growable: false);
+  }
+
+  final selected = <CacheEntryMeta>[];
+  for (final entry in entries) {
+    var low = 0;
+    var high = selected.length;
+    while (low < high) {
+      final middle = (low + high) >> 1;
+      if (compare(entry, selected[middle]) < 0) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+    if (low >= count) continue;
+    selected.insert(low, entry);
+    if (selected.length > count) selected.removeLast();
+  }
+  return selected.map((entry) => entry.key).toList(growable: false);
+}
+
+bool _alreadyWithinLimits(
+  List<CacheEntryMeta> entries,
+  int? maxEntries,
+  int? maxSizeBytes,
+) {
+  if (maxEntries != null && entries.length > maxEntries) return false;
+  if (maxSizeBytes == null) return true;
+
+  var totalSize = 0;
+  for (final entry in entries) {
+    totalSize += entry.sizeBytes;
+    if (totalSize > maxSizeBytes) return false;
+  }
+  return true;
 }
 
 List<String> _selectUntilWithinLimits(

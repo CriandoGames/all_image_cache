@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:all_box/all_box.dart';
 import 'package:all_image_cache/src/data/data.dart';
+import 'package:all_image_cache/src/data/hash/local_sha256.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Fake de [BytesStorage] só em memória, pra testar [AllBoxImageCacheStore]
@@ -148,7 +150,9 @@ void main() {
         expect(fromStore!.bytes, equals(bytes));
         expect(fromStore.meta.etag, 'v1');
 
-        final file = File('${tempDir.path}/img1');
+        final file = File(
+          '${tempDir.path}/${localSha256Hex(utf8.encode('img1'))}.blob',
+        );
         expect(await file.exists(), isTrue);
         expect(await file.readAsBytes(), equals(bytes));
       });
@@ -157,7 +161,9 @@ void main() {
         await store.write('img1', Uint8List.fromList([1, 2, 3]));
         await store.delete('img1');
 
-        final file = File('${tempDir.path}/img1');
+        final file = File(
+          '${tempDir.path}/${localSha256Hex(utf8.encode('img1'))}.blob',
+        );
         expect(await file.exists(), isFalse);
       });
     },

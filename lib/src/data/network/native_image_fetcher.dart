@@ -37,9 +37,7 @@ class NativeNetworkFetcher implements ImageFetcher {
     if (!uri.hasScheme ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||
         uri.host.isEmpty) {
-      throw ArgumentError.value(
-        source.url,
-        'url',
+      throw ArgumentError(
         'NetworkImageSource precisa ser uma URL http/https absoluta',
       );
     }
@@ -54,7 +52,9 @@ class NativeNetworkFetcher implements ImageFetcher {
           ? await responseFuture
           : await responseFuture.timeout(timeout!);
     } on TimeoutException {
-      throw ImageNetworkTimeoutException(timeout!);
+      final configuredTimeout = timeout;
+      if (configuredTimeout == null) rethrow;
+      throw ImageNetworkTimeoutException(configuredTimeout);
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final safeOrigin = Uri(
@@ -96,7 +96,9 @@ class NativeNetworkFetcher implements ImageFetcher {
         onProgress?.call(received, total);
       }
     } on TimeoutException {
-      throw ImageNetworkTimeoutException(timeout!);
+      final configuredTimeout = timeout;
+      if (configuredTimeout == null) rethrow;
+      throw ImageNetworkTimeoutException(configuredTimeout);
     }
 
     return builder.takeBytes();

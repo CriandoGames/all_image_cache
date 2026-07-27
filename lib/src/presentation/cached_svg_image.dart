@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -192,9 +193,11 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
           );
           return _crossFadeFromPlaceholder(context, svg);
         },
-        errorBuilder: widget.errorBuilder == null
-            ? null
-            : (context, error, stackTrace) => _error(context, error),
+        errorBuilder: (context, error, stackTrace) {
+          final manager = widget.manager ?? AllImageCache.instance;
+          unawaited(_evictAfterSvgDecodeFailure(manager, widget.source));
+          return _error(context, error);
+        },
       );
     }
 
@@ -235,5 +238,16 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
       fadeInCurve: widget.fadeInCurve,
       fadeOutCurve: widget.fadeOutCurve,
     );
+  }
+}
+
+Future<void> _evictAfterSvgDecodeFailure(
+  ImageCacheManager manager,
+  ImageSource source,
+) async {
+  try {
+    await manager.evictSource(source);
+  } catch (_) {
+    // Preserve the original SVG parse/render error shown by the widget.
   }
 }

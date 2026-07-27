@@ -93,6 +93,11 @@ class CachedImageProvider extends ImageProvider<CachedImageProvider> {
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       return await decode(buffer);
     } catch (error, stackTrace) {
+      try {
+        await effectiveManager.evictSource(key.source);
+      } catch (_) {
+        // Preserve the original decode error.
+      }
       scheduleMicrotask(() {
         PaintingBinding.instance.imageCache.evict(key);
       });

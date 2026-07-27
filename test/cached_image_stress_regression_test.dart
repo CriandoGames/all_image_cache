@@ -57,13 +57,9 @@ void main() {
       ]);
 
       harnessKey.currentState!.reverse();
-      await tester.pumpAndSettle();
-      expect(_renderedTags(tester), [
-        'image-4',
-        'image-3',
-        'image-2',
-        'image-1',
-      ]);
+      const reversedTags = <String>['image-4', 'image-3', 'image-2', 'image-1'];
+      await _waitForTagOrder(tester, reversedTags);
+      expect(_renderedTags(tester), reversedTags);
     });
 
     testWidgets('late bytes from old source never replace the new source', (
@@ -234,6 +230,27 @@ Future<void> _waitForText(WidgetTester tester, String text) async {
     );
     await tester.pumpAndSettle();
   }
+}
+
+Future<void> _waitForTagOrder(
+  WidgetTester tester,
+  List<String> expected,
+) async {
+  for (var attempt = 0; attempt < 20; attempt++) {
+    if (_sameStrings(_renderedTags(tester), expected)) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pumpAndSettle();
+  }
+}
+
+bool _sameStrings(List<String> actual, List<String> expected) {
+  if (actual.length != expected.length) return false;
+  for (var index = 0; index < actual.length; index++) {
+    if (actual[index] != expected[index]) return false;
+  }
+  return true;
 }
 
 class _TaggedFetcher implements ImageFetcher {

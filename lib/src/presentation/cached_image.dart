@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -218,9 +219,11 @@ class _CachedImageState extends State<CachedImage> {
           );
           return _crossFadeFromPlaceholder(context, image);
         },
-        errorBuilder: widget.errorBuilder == null
-            ? null
-            : (context, error, stackTrace) => _error(context, error),
+        errorBuilder: (context, error, stackTrace) {
+          final manager = widget.manager ?? AllImageCache.instance;
+          unawaited(_evictAfterDecodeFailure(manager, widget.source));
+          return _error(context, error);
+        },
       );
     }
 
@@ -261,5 +264,16 @@ class _CachedImageState extends State<CachedImage> {
       fadeInCurve: widget.fadeInCurve,
       fadeOutCurve: widget.fadeOutCurve,
     );
+  }
+}
+
+Future<void> _evictAfterDecodeFailure(
+  ImageCacheManager manager,
+  ImageSource source,
+) async {
+  try {
+    await manager.evictSource(source);
+  } catch (_) {
+    // Preserve the original decode error presented by the widget.
   }
 }
