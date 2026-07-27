@@ -5,7 +5,7 @@ Portugues | [English](https://github.com/CriandoGames/all_image_cache/blob/main/
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![119 testes](https://img.shields.io/badge/tests-81-brightgreen)
+![137 testes](https://img.shields.io/badge/tests-137-brightgreen)
 
 Cache de imagens para Flutter com L1 em memoria, L2 persistente, fontes de rede/arquivo/bytes, suporte SVG, compressao opcional, fallback stale, cache negativo e widgets prontos para producao.
 
@@ -18,7 +18,7 @@ flutter pub add all_image_cache
 ```
 ```yaml
 dependencies:
-  all_image_cache: ^0.0.7
+  all_image_cache: ^0.0.8
 ```
 
 ```dart
@@ -292,6 +292,30 @@ recebem o prefixo `v2_`. UUIDs antigos nao sao reutilizados porque podem conter
 dados contaminados por colisao; eles ficam intocados e expiram naturalmente,
 sem limpeza arbitraria a cada inicializacao.
 
+A partir da `0.0.8`, o armazenamento em arquivo converte cada chave logica em
+um nome SHA-256 com extensao `.blob`. As chaves publicas nao mudam. Arquivos
+antigos com o nome logico viram cold miss e sao buscados novamente; a limpeza
+normal do cache ou `clear()` remove esses arquivos.
+
+## API direta e atualizacao autoritativa
+
+Use a source diretamente para ler, aquecer ou substituir bytes:
+
+```dart
+final source = NetworkImageSource('https://example.com/me/avatar');
+
+final bytes = await AllImageCache.instance.getBytes(source);
+
+await AllImageCache.instance.putSourceBytes(
+  source,
+  uploadedAvatarBytes,
+);
+```
+
+`putSourceBytes` e autoritativo: invalida fetches antigos em andamento, cache
+negativo e a identidade de frames decodificados antes de armazenar os novos
+bytes. `putBytes` continua disponivel para quem ja possui a chave interna.
+
 ## Recursos principais
 
 - cache L1 em memoria + L2 persistente;
@@ -302,6 +326,10 @@ sem limpeza arbitraria a cada inicializacao.
 - fallback stale quando refresh falha;
 - cache negativo opt-in para HTTP 404 ou outros status;
 - invalidacao segura por source com `evictSource` e `refresh`;
+- escrita autoritativa por source com `putSourceBytes`;
+- recuperacao isolada de falhas reais de decode raster e SVG;
+- views imutaveis nos hits, sem copiar a imagem inteira a cada leitura;
+- nomes de arquivo SHA-256 e autocorrecao de pares bytes/metadata inconsistentes;
 - limite L1 por entradas e bytes;
 - timeout e limite opcional de download;
 - API testavel por contratos.
@@ -400,6 +428,32 @@ await AllImageCache.init(
 
 `compressor` sobrepoe `enableCompression`. SVG nao passa pelo caminho de
 compressao raster.
+
+## Memoria, decode e recuperacao
+
+Cada insercao bem-sucedida faz uma unica copia defensiva dos bytes. Os hits
+retornam views imutaveis desse buffer, evitando mutacao externa e novas copias
+de varios megabytes a cada leitura.
+
+Se Flutter ou `flutter_svg` confirmar uma falha real de decode, somente os
+bytes L1/L2 daquela source sao removidos. O pacote nao limpa o `ImageCache`
+global e nao repete a requisicao automaticamente; um rebuild posterior pode
+buscar o conteudo corrigido sem criar loop de retry.
+
+## Web e testes
+
+O exemplo inclui o target web e e validado com dart2js e o dry run de Wasm. A
+suite do pacote possui 137 testes.
+
+```sh
+flutter test
+cd example
+flutter test
+flutter build web
+```
+
+Veja tambem a politica de
+[consistencia e concorrencia do cache](doc/cache_consistency.md).
 
 ## Contribuidores
 

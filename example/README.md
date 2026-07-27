@@ -24,3 +24,13 @@ Run the example tests:
 flutter test
 dart run custom_lint
 ```
+
+Validate the web target:
+
+```sh
+flutter build web
+flutter build web --wasm
+```
+
+The regular web build also runs Flutter's Wasm compatibility dry run by
+default.

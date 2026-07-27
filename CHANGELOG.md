@@ -1,3 +1,45 @@
+## 0.0.8
+
+### Added
+
+* Added `ImageCacheManager.putSourceBytes`, an authoritative source-based API
+  for placing uploaded or otherwise already-available image bytes into cache
+  without exposing internal cache-key generation.
+* Added deterministic regressions for authoritative writes, decode recovery,
+  byte ownership, storage consistency, network error safety, web compilation,
+  and cleanup performance.
+
+### Changed
+
+* Made `putBytes` authoritative: it now invalidates older generations,
+  in-flight deduplication state, negative-cache entries, and
+  `CachedImageProvider` identity tokens before storing.
+* Cache bytes are copied once on successful insertion and returned through
+  unmodifiable views, avoiding multi-megabyte copies on cache hits while
+  preventing callers from mutating cached content.
+* File storage now maps logical keys to SHA-256 `.blob` filenames. Public cache
+  keys are unchanged, but disk entries written by older versions are treated
+  as cold misses and fetched again.
+* Count-only cleanup avoids sorting the full cache when no eviction is needed
+  or only a small number of entries must be removed.
+* The legacy `ValidationKeyGenerator` keeps the same FNV-1a output using
+  web-safe `BigInt` arithmetic.
+
+### Fixed
+
+* Prevented older fetches from overwriting a newer `putBytes` update.
+* Invalidated L1/L2 bytes after actual raster or SVG decode failures so a later
+  rebuild can fetch valid content without an automatic retry loop.
+* Rolled back newly written bytes when metadata persistence fails and removed
+  entries whose stored byte length disagrees with metadata.
+* Prevented arbitrary logical keys from escaping the configured blob
+  directory or creating nested paths.
+* Preserved externally thrown `TimeoutException` values when no network
+  timeout is configured.
+* Removed sensitive paths and query strings from invalid-URL exceptions.
+* Restored and validated the example web target with dart2js and the Wasm dry
+  run.
+
 ## 0.0.7
 
 ### Breaking changes

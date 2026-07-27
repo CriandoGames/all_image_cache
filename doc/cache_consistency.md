@@ -4,16 +4,17 @@
 
 | Level | Content | TTL owner | Invalidation |
 |---|---|---|---|
-| L1 | compressed bytes in memory | `ImageCacheManager` | `evictSource`, `refresh`, `clear` |
-| L2 | compressed bytes in persistent storage | `ImageCacheManager` | `evictSource`, `refresh`, `clear` |
-| Flutter `ImageCache` | decoded raster frames | provider identity token | a new token after TTL/invalidation |
+| L1 | compressed bytes in memory | `ImageCacheManager` | `putBytes`, `putSourceBytes`, `evictSource`, `refresh`, `clear` |
+| L2 | compressed bytes in persistent storage | `ImageCacheManager` | `putBytes`, `putSourceBytes`, `evictSource`, `refresh`, `clear` |
+| Flutter `ImageCache` | decoded raster frames | provider identity token | a new token after TTL, authoritative write, or invalidation |
 
 `CachedImageProvider` does not clear Flutter's global cache. Its obtained key
 contains a private token supplied by its manager. The token remains stable
 while the cached content is valid, preserving fast decoded-frame hits. It
 changes when the effective TTL expires, a source is evicted/refreshed, or the
-manager is cleared. A subsequent provider resolution therefore cannot reuse a
-decoded frame that belongs to invalid bytes in L1/L2.
+manager is cleared. An authoritative write also changes it. A subsequent
+provider resolution therefore cannot reuse a decoded frame that belongs to
+invalid bytes in L1/L2.
 
 Provider-token records use an LRU capped at 1,000 entries. Removing a record is
 safe: tokens use object identity, so a newly created record cannot collide with
@@ -28,6 +29,14 @@ The most recent invalidation wins over work that started before it:
   bytes cannot repopulate either store.
 - `get(A) + refresh(A)` starts a new generation; the old result cannot
   overwrite the refreshed entry.
+- `get(A) + putBytes(A)` lets the original caller finish, but the fetched
+  result cannot overwrite or repopulate either store after the explicit write.
+- negative-cache state followed by `putBytes(A)` is invalidated; the explicit
+  bytes are immediately eligible for reads.
+- a Flutter frame for bytes A followed by `putSourceBytes(B)` receives a new
+  provider token, so the next provider resolution cannot reuse frame A.
+- `putBytes(A) + refresh(A)` follows the same generation ordering: the most
+  recently started authoritative mutation wins.
 - `get(A) + clear()` lets the original caller finish, but leaves L1/L2 empty.
 - concurrent refreshes coalesce after their invalidations when they reach the
   same current generation.
@@ -44,3 +53,32 @@ owned by unrelated providers are not disturbed.
 
 Invalidation affects subsequent provider resolution/rebuild. It does not force
 an already-rendered widget to rebuild by itself.
+
+## Byte ownership
+
+A successful insertion makes one defensive copy and the cache owns that
+buffer. Reads return unmodifiable views of the owned bytes. Callers therefore
+cannot mutate cached content, while cache hits avoid copying an entire image.
+
+## Decode failure recovery
+
+Raster and SVG widgets evict only the affected source after the rendering
+pipeline confirms an actual decode failure. They do not clear Flutter's global
+`ImageCache` and do not automatically retry. A later rebuild can fetch
+corrected bytes without creating a request loop.
+
+## Persistent consistency
+
+The default file store maps every logical cache key to a SHA-256 `.blob`
+filename. This prevents arbitrary keys from creating nested paths or escaping
+the configured blob directory. Public keys remain unchanged. Files written by
+older versions with raw logical names are cold misses and are eventually
+removed by the cache lifecycle.
+
+If metadata persistence fails after a new blob is written, the new blob is
+rolled back. If stored metadata reports a byte length different from the blob,
+the inconsistent entry is removed and treated as a miss.
+
+Blob writes use `writeAsBytes(..., flush: true)`. They are flushed before
+metadata is committed, but they are not a temporary-file plus atomic-rename
+transaction; the consistency checks above repair observable partial state.

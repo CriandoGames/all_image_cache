@@ -5,7 +5,7 @@
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![119](https://img.shields.io/badge/tests-81-brightgreen)
+![137 tests](https://img.shields.io/badge/tests-137-brightgreen)
 
 Production-ready image caching for Flutter: memory + disk cache, network/file/bytes sources, SVG support, optional compression, stale fallback, negative caching, and widgets that are easy to test.
 
@@ -43,6 +43,14 @@ Production-ready image caching for Flutter: memory + disk cache, network/file/by
 - Positive TTL - opt-in expiration per image, by default, or through a source-based resolver.
 - Negative caching - opt-in cache for known HTTP errors such as 404.
 - Web-aware defaults - web uses an in-memory L2 store by default.
+- Authoritative writes - `putSourceBytes` wins over older fetches and
+  invalidates stale Flutter frames and negative-cache entries.
+- Decode recovery - invalid raster or SVG bytes are evicted after a real decode
+  failure so a later rebuild can fetch valid content.
+- Protected byte ownership - cache hits expose immutable views instead of
+  mutable internal buffers.
+- Hardened persistence - logical keys become SHA-256 filenames and inconsistent
+  byte/metadata pairs self-clean.
 - Testable by design - the engine depends on contracts, so tests can inject fakes without real network or disk.
 
 ## Installing
@@ -53,7 +61,7 @@ flutter pub add all_image_cache
 
 ```yaml
 dependencies:
-  all_image_cache: ^0.0.7
+  all_image_cache: ^0.0.8
 ```
 
 ```dart
@@ -373,13 +381,23 @@ Keys carry a `v2_` prefix. Legacy UUID keys are intentionally not read because
 they may contain collided data; they are left untouched and naturally age out
 instead of being cleared on every initialization.
 
+Starting with `0.0.8`, the default file store maps each logical key to a
+SHA-256 `.blob` filename. Public cache keys do not change. Existing files that
+used raw logical names become cold misses and are fetched again; normal cache
+cleanup or `clear()` removes the old files.
+
 ## Direct manager API
 
-You can read bytes directly when building your own UI or warming the cache.
+You can read, replace, or warm bytes directly when building your own UI.
 
 ```dart
 final bytes = await AllImageCache.instance.getBytes(
   NetworkImageSource('https://example.com/photo.webp'),
+);
+
+await AllImageCache.instance.putSourceBytes(
+  NetworkImageSource('https://example.com/me/avatar'),
+  uploadedAvatarBytes,
 );
 
 await AllImageCache.instance.precache(
@@ -396,6 +414,11 @@ final freshBytes = await AllImageCache.instance.refresh(
   NetworkImageSource('https://example.com/photo.webp'),
 );
 ```
+
+`putSourceBytes` is authoritative: it invalidates older in-flight work,
+negative-cache state, and decoded provider identity before storing the new
+bytes. The lower-level `putBytes` remains available when you already own the
+generated cache key.
 
 Invalidation uses source identity; callers do not need to generate or persist
 internal cache keys. See [cache consistency and concurrency](doc/cache_consistency.md)
@@ -534,6 +557,10 @@ CachedImage.network(
 
 This wraps the image provider with `ResizeImage.resizeIfNeeded`.
 
+Successful cache insertion makes one defensive copy. Cache hits return
+unmodifiable views of that owned buffer, so callers cannot mutate cached
+content and repeated reads do not copy the entire image again.
+
 ## Negative cache and stale fallback
 
 By default, HTTP errors are not cached. If you want to avoid repeatedly requesting known-missing images, enable negative cache:
@@ -546,6 +573,11 @@ await AllImageCache.init(
 ```
 
 Expired entries are still refreshed when possible. If refresh fails and stale bytes exist, the engine can return the stale bytes instead of breaking the UI.
+
+When Flutter or `flutter_svg` reports an actual decode failure, only that
+source's invalid L1/L2 bytes are evicted. The package does not clear Flutter's
+global image cache and does not retry automatically, preventing retry loops; a
+later rebuild may fetch corrected content.
 
 ## Testing
 
@@ -560,11 +592,15 @@ final manager = ImageCacheManager(
 );
 ```
 
-The package test suite covers memory/disk hits, stale fallback, negative cache, SVG rendering, invalid bytes, headers, cleanup, compression, and the example app.
+The package has 137 tests covering memory/disk hits, authoritative writes,
+concurrency, stale fallback, negative cache, raster/SVG decode recovery,
+headers, cleanup, compression, storage consistency, and the example app.
 
 ```sh
 flutter test
-flutter test -d chrome test/cached_image_widget_test.dart
+cd example
+flutter test
+flutter build web
 ```
 
 ## Comparison
@@ -584,6 +620,7 @@ Use a simpler widget if you only need `Image.network` with no persistence, no cu
 ## Documentation
 
 - [Example app](https://github.com/CriandoGames/all_image_cache/tree/main/example)
+- [Cache consistency and concurrency](doc/cache_consistency.md)
 - [API reference](https://pub.dev/documentation/all_image_cache/latest/)
 
 ## Contributors
