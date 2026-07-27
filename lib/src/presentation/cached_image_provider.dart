@@ -94,7 +94,10 @@ class CachedImageProvider extends ImageProvider<CachedImageProvider> {
       return await decode(buffer);
     } catch (error, stackTrace) {
       try {
-        await effectiveManager.evictSource(key.source);
+        await effectiveManager.evictSourceIfCurrent(
+          key.source,
+          failedBytes: bytes,
+        );
       } catch (_) {
         // Preserve the original decode error.
       }

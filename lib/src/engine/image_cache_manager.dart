@@ -377,6 +377,38 @@ class ImageCacheManager {
     return evict(_keyGenerator.generate(source));
   }
 
+  /// Evicts [source] only while its cached content still matches [failedBytes].
+  ///
+  /// Presentation code uses this after a raster decode or SVG parse failure.
+  /// A newer `putSourceBytes` or `refresh` queued before this check changes the
+  /// cached content, so the stale failure loses authority to evict it.
+  Future<bool> evictSourceIfCurrent(
+    ImageSource source, {
+    required Uint8List failedBytes,
+  }) {
+    final key = _keyGenerator.generate(source);
+    return _withKeyMutation(key, () async {
+      final memoryHit = await _l1.read(key);
+      final diskHit = await _l2.read(key);
+      if (memoryHit == null && diskHit == null) return false;
+      if (memoryHit != null && !_sameBytes(memoryHit.bytes, failedBytes)) {
+        return false;
+      }
+      if (diskHit != null && !_sameBytes(diskHit.bytes, failedBytes)) {
+        return false;
+      }
+
+      _invalidateKey(key);
+      await _l1.delete(key);
+      await _l2.delete(key);
+      if (!_activeOperations.containsKey(key)) {
+        _keyGenerations.remove(key);
+      }
+      _logger.log(CacheEvent(CacheEventType.evicted, key: key));
+      return true;
+    });
+  }
+
   /// Invalidates [source], fetches it again, and stores the fresh result.
   ///
   /// Any request for the same source that started before this call may still
@@ -594,3 +626,11 @@ bool _looksLikeSvg(Uint8List bytes) {
 }
 
 Uint8List _readOnly(Uint8List bytes) => bytes.asUnmodifiableView();
+
+bool _sameBytes(Uint8List a, Uint8List b) {
+  if (a.length != b.length) return false;
+  for (var index = 0; index < a.length; index++) {
+    if (a[index] != b[index]) return false;
+  }
+  return true;
+}

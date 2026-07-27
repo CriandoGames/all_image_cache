@@ -221,7 +221,9 @@ class _CachedImageState extends State<CachedImage> {
         },
         errorBuilder: (context, error, stackTrace) {
           final manager = widget.manager ?? AllImageCache.instance;
-          unawaited(_evictAfterDecodeFailure(manager, widget.source));
+          unawaited(
+            _evictAfterDecodeFailure(manager, widget.source, snapshot.data!),
+          );
           return _error(context, error);
         },
       );
@@ -270,9 +272,10 @@ class _CachedImageState extends State<CachedImage> {
 Future<void> _evictAfterDecodeFailure(
   ImageCacheManager manager,
   ImageSource source,
+  Uint8List failedBytes,
 ) async {
   try {
-    await manager.evictSource(source);
+    await manager.evictSourceIfCurrent(source, failedBytes: failedBytes);
   } catch (_) {
     // Preserve the original decode error presented by the widget.
   }

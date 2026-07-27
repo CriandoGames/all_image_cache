@@ -195,7 +195,9 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
         },
         errorBuilder: (context, error, stackTrace) {
           final manager = widget.manager ?? AllImageCache.instance;
-          unawaited(_evictAfterSvgDecodeFailure(manager, widget.source));
+          unawaited(
+            _evictAfterSvgDecodeFailure(manager, widget.source, snapshot.data!),
+          );
           return _error(context, error);
         },
       );
@@ -244,9 +246,10 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
 Future<void> _evictAfterSvgDecodeFailure(
   ImageCacheManager manager,
   ImageSource source,
+  Uint8List failedBytes,
 ) async {
   try {
-    await manager.evictSource(source);
+    await manager.evictSourceIfCurrent(source, failedBytes: failedBytes);
   } catch (_) {
     // Preserve the original SVG parse/render error shown by the widget.
   }
