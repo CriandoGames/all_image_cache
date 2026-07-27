@@ -249,6 +249,46 @@ void main() {
     expect(picture.imageBuilder, isNotNull);
   });
 
+  testWidgets('SVG crossfade starts when flutter_svg reports painted content', (
+    tester,
+  ) async {
+    const placeholderKey = ValueKey('svg-parse-placeholder');
+    final source = BytesImageSource(
+      _sampleSvg,
+      uniqueKey: 'svg-semantic-ready',
+    );
+    final manager = _bytesManager();
+    final svgKey = ValueKey<(String, ImageSource)>(('svg', source));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CachedSvgImage(
+          source: source,
+          manager: manager,
+          fadeInDuration: const Duration(milliseconds: 200),
+          placeholderBuilder: (_) =>
+              const SizedBox(key: placeholderKey),
+        ),
+      ),
+    );
+    expect(find.byKey(placeholderKey), findsOneWidget);
+
+    await _pumpUntil(tester, () => find.byKey(svgKey).evaluate().isNotEmpty);
+
+    expect(find.byKey(svgKey), findsOneWidget);
+    expect(find.byKey(placeholderKey), findsOneWidget);
+    expect(find.byType(AnimatedOpacity), findsNWidgets(2));
+
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(svgKey), findsOneWidget);
+    expect(find.byKey(placeholderKey), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 201));
+    await tester.pump(const Duration(milliseconds: 201));
+    expect(find.byKey(svgKey), findsOneWidget);
+    expect(find.byKey(placeholderKey), findsNothing);
+  });
+
   test('providers with different managers are different Flutter cache keys', () {
     const source = NetworkImageSource('https://api.example.com/avatar.png');
     final managerA = _networkManager(_StaticFetcher(_onePixelPng));
