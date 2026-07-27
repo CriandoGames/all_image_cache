@@ -1,7 +1,9 @@
 name: all_image_cache
 description: "Flutter image cache with memory/disk layers, network/file/bytes sources, SVG support, optional compression, stale fallback, and production-ready widgets."
-version: 0.0.5
+version: 0.0.6
 homepage: https://opensource.tatamemaster.com.br
+repository: https://github.com/CriandoGames/all_image_cache
+issue_tracker: https://github.com/CriandoGames/all_image_cache/issues
 topics:
   - cache
   - image
