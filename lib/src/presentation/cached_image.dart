@@ -20,6 +20,10 @@ typedef CachedImageErrorBuilder =
 
 /// Builds a custom widget from the resolved [ImageProvider].
 ///
+/// The builder is called only after the provider publishes its first decoded
+/// frame, so `Container`/`DecorationImage` compositions use the same safe
+/// placeholder and crossfade timing as the default [Image].
+///
 /// PT-BR: Builder alternativo pra quando o app quer controlar o `Container`/
 /// `DecorationImage` em volta da imagem, em vez do `Image` padrão.
 typedef CachedImageBuilder =
@@ -183,10 +187,7 @@ class _CachedImageState extends State<CachedImage> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Uint8List>(
-      future: _future,
-      builder: _childFor,
-    );
+    return FutureBuilder<Uint8List>(future: _future, builder: _childFor);
   }
 
   Widget _childFor(BuildContext context, AsyncSnapshot<Uint8List> snapshot) {

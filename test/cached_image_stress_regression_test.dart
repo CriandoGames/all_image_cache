@@ -49,11 +49,21 @@ void main() {
         ),
       );
       await _waitForRenderedTags(tester, minimumCount: 4);
-      expect(_renderedTags(tester), ['image-1', 'image-2', 'image-3', 'image-4']);
+      expect(_renderedTags(tester), [
+        'image-1',
+        'image-2',
+        'image-3',
+        'image-4',
+      ]);
 
       harnessKey.currentState!.reverse();
       await tester.pumpAndSettle();
-      expect(_renderedTags(tester), ['image-4', 'image-3', 'image-2', 'image-1']);
+      expect(_renderedTags(tester), [
+        'image-4',
+        'image-3',
+        'image-2',
+        'image-1',
+      ]);
     });
 
     testWidgets('late bytes from old source never replace the new source', (

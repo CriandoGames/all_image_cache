@@ -16,6 +16,10 @@ Cache de imagens para Flutter com L1 em memoria, L2 persistente, fontes de rede/
 ```sh
 flutter pub add all_image_cache
 ```
+```yaml
+dependencies:
+  all_image_cache: ^0.0.6
+```
 
 ```dart
 import 'package:all_image_cache/all_image_cache.dart';
@@ -244,6 +248,49 @@ Resumo:
 - `CachedImage`: imagens raster como PNG, JPEG, WebP, GIF e BMP.
 - `CachedSvgImage`: SVG usando `flutter_svg`.
 - `CachedImageProvider`: quando voce precisa de um `ImageProvider`, como em `DecorationImage`.
+
+`CachedImageProvider` fornece apenas frames ao `ImageCache` global do Flutter.
+Como ele nao e um widget, nao pode controlar placeholder, fade ou crossfade.
+Para animar um `Container`, `ClipRRect`, `CircleAvatar` ou `Stack`, use
+`CachedImage.imageBuilder`:
+
+```dart
+CachedImage.network(
+  'https://example.com/background.jpg',
+  fadeInDuration: const Duration(milliseconds: 300),
+  fadeOutDuration: const Duration(milliseconds: 200),
+  imageBuilder: (context, provider) {
+    return Container(
+      decoration: BoxDecoration(
+        image: DecorationImage(
+          image: provider,
+          fit: BoxFit.cover,
+        ),
+      ),
+    );
+  },
+)
+```
+
+O placeholder permanece durante fetch e decode. O builder customizado so e
+revelado depois que o provider publica o primeiro frame. O caminho raster
+padrao e `imageBuilder` aceitam `fadeInDuration`, `fadeOutDuration`,
+`fadeInCurve` e `fadeOutCurve`; sem `fadeOutDuration`, a duracao de fade-in e
+reutilizada.
+
+O caminho padrao de `CachedSvgImage` espera o `flutter_svg` informar que o SVG
+foi parseado e esta pronto para pintura. Um `svgBuilder` customizado recebe os
+bytes e controla seu proprio renderer; por isso a package nao consegue detectar
+o primeiro paint desse renderer, e a transicao comeca quando o builder e
+montado.
+
+## Migracao das chaves de cache
+
+O generator padrao usa uma implementacao SHA-256 local sobre a representacao
+canonica da source (tipo, URL/path/unique key e headers ordenados). As chaves
+recebem o prefixo `v2_`. UUIDs antigos nao sao reutilizados porque podem conter
+dados contaminados por colisao; eles ficam intocados e expiram naturalmente,
+sem limpeza arbitraria a cada inicializacao.
 
 ## Recursos principais
 

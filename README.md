@@ -53,7 +53,7 @@ flutter pub add all_image_cache
 
 ```yaml
 dependencies:
-  all_image_cache: ^0.0.3
+  all_image_cache: ^0.0.6
 ```
 
 ```dart
@@ -329,6 +329,49 @@ Container(
 ```
 
 `CachedImageProvider` is for raster images. Use `CachedSvgImage` for SVG.
+
+`CachedImageProvider` is only an `ImageProvider`: it participates in Flutter's
+global `ImageCache`, but it cannot own placeholder, fade, crossfade, or other UI.
+For an animated `Container`, `ClipRRect`, `CircleAvatar`, or `Stack`, use
+`CachedImage.imageBuilder`:
+
+```dart
+CachedImage.network(
+  'https://example.com/background.jpg',
+  fadeInDuration: const Duration(milliseconds: 300),
+  fadeOutDuration: const Duration(milliseconds: 200),
+  imageBuilder: (context, provider) {
+    return Container(
+      decoration: BoxDecoration(
+        image: DecorationImage(
+          image: provider,
+          fit: BoxFit.cover,
+        ),
+      ),
+    );
+  },
+)
+```
+
+The placeholder remains visible during fetch and decode. The custom builder is
+revealed only after the provider publishes its first frame. The default raster
+path and `imageBuilder` both support `fadeInDuration`, `fadeOutDuration`,
+`fadeInCurve`, and `fadeOutCurve`; omitted `fadeOutDuration` falls back to
+`fadeInDuration`.
+
+The default `CachedSvgImage` path waits until `flutter_svg` reports successfully
+parsed, paint-ready content. A custom `svgBuilder` receives raw cached bytes and
+owns its rendering pipeline, so the package cannot detect that custom
+renderer's first paint; its transition begins when the custom builder is
+mounted.
+
+## Cache-key migration
+
+The default generator uses a local SHA-256 implementation over a canonical
+source representation (source type, URL/path/unique key, and sorted headers).
+Keys carry a `v2_` prefix. Legacy UUID keys are intentionally not read because
+they may contain collided data; they are left untouched and naturally age out
+instead of being cleared on every initialization.
 
 ## Direct manager API
 

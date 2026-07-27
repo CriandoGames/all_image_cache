@@ -41,8 +41,7 @@ String localSha256Hex(List<int> input) {
           _rotateRight(words[index - 2], 17) ^
           _rotateRight(words[index - 2], 19) ^
           (words[index - 2] >> 10);
-      words[index] =
-          (words[index - 16] + s0 + words[index - 7] + s1) & _mask32;
+      words[index] = (words[index - 16] + s0 + words[index - 7] + s1) & _mask32;
     }
 
     var a = h0;
@@ -59,8 +58,7 @@ String localSha256Hex(List<int> input) {
           _rotateRight(e, 6) ^ _rotateRight(e, 11) ^ _rotateRight(e, 25);
       final choose = (e & f) ^ ((~e) & g);
       final temporary1 =
-          (h + sum1 + choose + _roundConstants[index] + words[index]) &
-          _mask32;
+          (h + sum1 + choose + _roundConstants[index] + words[index]) & _mask32;
       final sum0 =
           _rotateRight(a, 2) ^ _rotateRight(a, 13) ^ _rotateRight(a, 22);
       final majority = (a & b) ^ (a & c) ^ (b & c);
@@ -86,9 +84,16 @@ String localSha256Hex(List<int> input) {
     h7 = (h7 + h) & _mask32;
   }
 
-  return <int>[h0, h1, h2, h3, h4, h5, h6, h7]
-      .map((word) => word.toRadixString(16).padLeft(8, '0'))
-      .join();
+  return <int>[
+    h0,
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    h7,
+  ].map((word) => word.toRadixString(16).padLeft(8, '0')).join();
 }
 
 const _mask32 = 0xffffffff;

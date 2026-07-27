@@ -53,10 +53,7 @@ void main() {
       // Primeiro frame: ainda é o placeholder (future não resolveu).
       expect(find.byKey(key), findsOneWidget);
 
-      await _waitFor(
-        tester,
-        () => find.byKey(key).evaluate().isEmpty,
-      );
+      await _waitFor(tester, () => find.byKey(key).evaluate().isEmpty);
 
       // Depois de resolver: a imagem está lá, o placeholder sumiu.
       expect(find.byKey(key), findsNothing);
@@ -122,8 +119,7 @@ void main() {
             uniqueKey: 'k2',
             manager: manager,
             fadeInDuration: const Duration(milliseconds: 200),
-            placeholderBuilder: (_) =>
-                const SizedBox(key: placeholderKey),
+            placeholderBuilder: (_) => const SizedBox(key: placeholderKey),
           ),
         ),
       );
@@ -277,10 +273,7 @@ void main() {
   });
 }
 
-Future<void> _waitFor(
-  WidgetTester tester,
-  bool Function() condition,
-) async {
+Future<void> _waitFor(WidgetTester tester, bool Function() condition) async {
   for (var attempt = 0; attempt < 20 && !condition(); attempt++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),

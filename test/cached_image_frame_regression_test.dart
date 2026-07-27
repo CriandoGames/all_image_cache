@@ -51,7 +51,9 @@ void main() {
       final fetchCompleter = Completer<Uint8List>();
       final codecGate = Completer<void>();
       _binding.codecGate = codecGate;
-      final manager = _networkManager(_ControlledFetcher(fetchCompleter.future));
+      final manager = _networkManager(
+        _ControlledFetcher(fetchCompleter.future),
+      );
 
       await tester.pumpWidget(
         MaterialApp(
@@ -59,10 +61,8 @@ void main() {
             'https://api.example.com/avatar/frame.png',
             manager: manager,
             fadeInDuration: fadeDuration,
-            placeholderBuilder: (_) => const ColoredBox(
-              key: placeholderKey,
-              color: Color(0xFFCCCCCC),
-            ),
+            placeholderBuilder: (_) =>
+                const ColoredBox(key: placeholderKey, color: Color(0xFFCCCCCC)),
           ),
         ),
       );
@@ -107,7 +107,9 @@ void main() {
       final fetchCompleter = Completer<Uint8List>();
       final codecGate = Completer<void>();
       _binding.codecGate = codecGate;
-      final manager = _networkManager(_ControlledFetcher(fetchCompleter.future));
+      final manager = _networkManager(
+        _ControlledFetcher(fetchCompleter.future),
+      );
       var imageBuilderCalls = 0;
 
       await tester.pumpWidget(
@@ -119,8 +121,7 @@ void main() {
             fadeOutDuration: const Duration(milliseconds: 450),
             fadeInCurve: Curves.easeIn,
             fadeOutCurve: Curves.easeOut,
-            placeholderBuilder: (_) =>
-                const SizedBox(key: placeholderKey),
+            placeholderBuilder: (_) => const SizedBox(key: placeholderKey),
             imageBuilder: (context, provider) {
               imageBuilderCalls++;
               return Container(
@@ -146,7 +147,10 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
-      await _pumpUntil(tester, () => find.byKey(containerKey).evaluate().isNotEmpty);
+      await _pumpUntil(
+        tester,
+        () => find.byKey(containerKey).evaluate().isNotEmpty,
+      );
 
       expect(imageBuilderCalls, greaterThan(0));
       expect(find.byKey(placeholderKey), findsOneWidget);
@@ -169,12 +173,8 @@ void main() {
   testWidgets('visual state keys include the current raster source', (
     tester,
   ) async {
-    const sourceA = NetworkImageSource(
-      'https://api.example.com/avatar/a.png',
-    );
-    const sourceB = NetworkImageSource(
-      'https://api.example.com/avatar/b.png',
-    );
+    const sourceA = NetworkImageSource('https://api.example.com/avatar/a.png');
+    const sourceB = NetworkImageSource('https://api.example.com/avatar/b.png');
     final fetcher = _PerSourceControlledFetcher();
     final manager = _networkManager(fetcher);
 
@@ -215,9 +215,7 @@ void main() {
     fetcher.complete(sourceB, _onePixelPng);
     await _waitForNativeDecode(tester);
     expect(
-      find.byKey(
-        const ValueKey<(String, ImageSource)>(('image', sourceB)),
-      ),
+      find.byKey(const ValueKey<(String, ImageSource)>(('image', sourceB))),
       findsOneWidget,
     );
   });
@@ -266,8 +264,7 @@ void main() {
           source: source,
           manager: manager,
           fadeInDuration: const Duration(milliseconds: 200),
-          placeholderBuilder: (_) =>
-              const SizedBox(key: placeholderKey),
+          placeholderBuilder: (_) => const SizedBox(key: placeholderKey),
         ),
       ),
     );
@@ -289,17 +286,20 @@ void main() {
     expect(find.byKey(placeholderKey), findsNothing);
   });
 
-  test('providers with different managers are different Flutter cache keys', () {
-    const source = NetworkImageSource('https://api.example.com/avatar.png');
-    final managerA = _networkManager(_StaticFetcher(_onePixelPng));
-    final managerB = _networkManager(_StaticFetcher(_onePixelPng));
+  test(
+    'providers with different managers are different Flutter cache keys',
+    () {
+      const source = NetworkImageSource('https://api.example.com/avatar.png');
+      final managerA = _networkManager(_StaticFetcher(_onePixelPng));
+      final managerB = _networkManager(_StaticFetcher(_onePixelPng));
 
-    final providerA = CachedImageProvider(source, manager: managerA);
-    final providerB = CachedImageProvider(source, manager: managerB);
+      final providerA = CachedImageProvider(source, manager: managerA);
+      final providerB = CachedImageProvider(source, manager: managerB);
 
-    expect(providerA, isNot(providerB));
-    expect(providerA.hashCode, isNot(providerB.hashCode));
-  });
+      expect(providerA, isNot(providerB));
+      expect(providerA.hashCode, isNot(providerB.hashCode));
+    },
+  );
 }
 
 ImageCacheManager _networkManager(ImageFetcher fetcher) {
@@ -320,10 +320,7 @@ ImageCacheManager _bytesManager() {
   );
 }
 
-Future<void> _pumpUntil(
-  WidgetTester tester,
-  bool Function() condition,
-) async {
+Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
   for (var attempt = 0; attempt < 20 && !condition(); attempt++) {
     await tester.pump();
   }
@@ -337,7 +334,11 @@ bool _hasDecodedRawImage(WidgetTester tester) {
 }
 
 Future<void> _waitForNativeDecode(WidgetTester tester) async {
-  for (var attempt = 0; attempt < 10 && !_hasDecodedRawImage(tester); attempt++) {
+  for (
+    var attempt = 0;
+    attempt < 10 && !_hasDecodedRawImage(tester);
+    attempt++
+  ) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );

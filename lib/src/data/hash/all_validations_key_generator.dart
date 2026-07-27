@@ -25,12 +25,11 @@ class Sha256CacheKeyGenerator implements CacheKeyGenerator {
   @override
   String generate(ImageSource source) {
     final sourcePayload = switch (source) {
-      NetworkImageSource(:final url, :final headers) =>
-        <Object?>[
-          'network',
-          url,
-          _sortedHeaders(headers),
-        ],
+      NetworkImageSource(:final url, :final headers) => <Object?>[
+        'network',
+        url,
+        _sortedHeaders(headers),
+      ],
       FileImageSource(:final path) => <Object?>['file', path],
       BytesImageSource(:final uniqueKey) => <Object?>['bytes', uniqueKey],
     };

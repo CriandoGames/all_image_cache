@@ -11,6 +11,11 @@ import 'ready_image_cross_fade.dart';
 
 /// Builds a custom widget from cached SVG bytes.
 ///
+/// A custom builder owns its rendering pipeline, so the package cannot observe
+/// when that custom content becomes paint-ready. The default `SvgPicture` path
+/// uses `flutter_svg`'s readiness callback and should be preferred when a fade
+/// tied to successful SVG parsing is required.
+///
 /// PT-BR: Builder alternativo para quem quer controlar a renderizacao SVG depois
 /// que os bytes ja foram obtidos pelo cache.
 typedef CachedSvgBuilder =
@@ -154,10 +159,7 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Uint8List>(
-      future: _future,
-      builder: _childFor,
-    );
+    return FutureBuilder<Uint8List>(future: _future, builder: _childFor);
   }
 
   Widget _childFor(BuildContext context, AsyncSnapshot<Uint8List> snapshot) {
@@ -201,10 +203,7 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
 
   Widget _placeholder(BuildContext context) {
     return KeyedSubtree(
-      key: ValueKey<(String, ImageSource)>((
-        'svg-placeholder',
-        widget.source,
-      )),
+      key: ValueKey<(String, ImageSource)>(('svg-placeholder', widget.source)),
       child:
           widget.placeholderBuilder?.call(context) ??
           SizedBox(width: widget.width, height: widget.height),

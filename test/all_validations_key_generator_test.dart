@@ -34,14 +34,7 @@ void main() {
       final key = gen.generate(source);
 
       expect(key.length, 67);
-      expect(
-        key,
-        matches(
-          RegExp(
-            r'^v2_[0-9a-f]{64}$',
-          ),
-        ),
-      );
+      expect(key, matches(RegExp(r'^v2_[0-9a-f]{64}$')));
     });
 
     test('namespace customizado muda a chave gerada', () {

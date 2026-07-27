@@ -27,6 +27,9 @@ class ReadyImageCrossFade extends StatefulWidget {
 class _ReadyImageCrossFadeState extends State<ReadyImageCrossFade> {
   var _imageVisible = false;
   var _placeholderVisible = true;
+  var _imageFadeComplete = false;
+  var _placeholderFadeComplete = false;
+  var _transitionComplete = false;
 
   @override
   void initState() {
@@ -41,6 +44,8 @@ class _ReadyImageCrossFadeState extends State<ReadyImageCrossFade> {
 
   @override
   Widget build(BuildContext context) {
+    if (_transitionComplete) return widget.image;
+
     return Stack(
       fit: StackFit.passthrough,
       alignment: Alignment.center,
@@ -55,6 +60,8 @@ class _ReadyImageCrossFadeState extends State<ReadyImageCrossFade> {
                 if (!_imageVisible || !mounted) return;
                 setState(() {
                   _placeholderVisible = false;
+                  _placeholderFadeComplete = true;
+                  _transitionComplete = _imageFadeComplete;
                 });
               },
               child: widget.placeholder,
@@ -64,6 +71,13 @@ class _ReadyImageCrossFadeState extends State<ReadyImageCrossFade> {
           opacity: _imageVisible ? 1 : 0,
           duration: widget.fadeInDuration,
           curve: widget.fadeInCurve,
+          onEnd: () {
+            if (!_imageVisible || !mounted) return;
+            setState(() {
+              _imageFadeComplete = true;
+              _transitionComplete = _placeholderFadeComplete;
+            });
+          },
           child: widget.image,
         ),
       ],
