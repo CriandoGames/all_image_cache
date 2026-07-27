@@ -15,7 +15,10 @@ sealed class ImageSource {
 /// PT-BR: imagem carregada por HTTP/HTTPS. Os headers fazem parte da igualdade
 /// e da chave de cache para evitar reutilizacao indevida em URLs autenticadas.
 class NetworkImageSource extends ImageSource {
-  const NetworkImageSource(this.url, {this.headers});
+  NetworkImageSource(this.url, {Map<String, String>? headers})
+    : headers = headers == null
+          ? null
+          : Map<String, String>.unmodifiable(headers);
 
   final String url;
   final Map<String, String>? headers;

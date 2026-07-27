@@ -23,8 +23,8 @@ void main() {
     });
 
     test('ImageSource: NetworkImageSource com mesma url é igual', () {
-      const a = NetworkImageSource('https://x.com/a.png');
-      const b = NetworkImageSource('https://x.com/a.png');
+      final a = NetworkImageSource('https://x.com/a.png');
+      final b = NetworkImageSource('https://x.com/a.png');
       expect(a, equals(b));
     });
 

@@ -5,7 +5,7 @@
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![99 tests](https://img.shields.io/badge/tests-81-brightgreen)
+![119](https://img.shields.io/badge/tests-81-brightgreen)
 
 Production-ready image caching for Flutter: memory + disk cache, network/file/bytes sources, SVG support, optional compression, stale fallback, negative caching, and widgets that are easy to test.
 
@@ -53,7 +53,7 @@ flutter pub add all_image_cache
 
 ```yaml
 dependencies:
-  all_image_cache: ^0.0.6
+  all_image_cache: ^0.0.7
 ```
 
 ```dart
@@ -236,7 +236,7 @@ For the direct manager API:
 
 ```dart
 final bytes = await AllImageCache.instance.getBytes(
-  const NetworkImageSource('https://api.example.com/me/avatar'),
+  NetworkImageSource('https://api.example.com/me/avatar'),
   ttl: const Duration(hours: 6),
 );
 ```
@@ -379,15 +379,27 @@ You can read bytes directly when building your own UI or warming the cache.
 
 ```dart
 final bytes = await AllImageCache.instance.getBytes(
-  const NetworkImageSource('https://example.com/photo.webp'),
+  NetworkImageSource('https://example.com/photo.webp'),
 );
 
 await AllImageCache.instance.precache(
-  const NetworkImageSource('https://example.com/icon.svg'),
+  NetworkImageSource('https://example.com/icon.svg'),
 );
 
 final stats = await AllImageCache.instance.stats();
+
+await AllImageCache.instance.evictSource(
+  NetworkImageSource('https://example.com/photo.webp'),
+);
+
+final freshBytes = await AllImageCache.instance.refresh(
+  NetworkImageSource('https://example.com/photo.webp'),
+);
 ```
+
+Invalidation uses source identity; callers do not need to generate or persist
+internal cache keys. See [cache consistency and concurrency](doc/cache_consistency.md)
+for the L1/L2/Flutter `ImageCache` policy.
 
 ## Configuration
 
@@ -396,6 +408,9 @@ await AllImageCache.init(
   maxEntries: 300,
   maxSizeBytes: 200 * 1024 * 1024,
   memoryCacheMaxEntries: 120,
+  memoryCacheMaxSizeBytes: 64 * 1024 * 1024,
+  networkTimeout: const Duration(seconds: 30),
+  maxDownloadBytes: 20 * 1024 * 1024,
   defaultTtl: const Duration(days: 7),
   ttlResolver: (source) {
     if (source is NetworkImageSource &&

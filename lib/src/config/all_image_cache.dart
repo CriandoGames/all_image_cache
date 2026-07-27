@@ -85,11 +85,22 @@ class AllImageCache {
     /// PT-BR: quantidade maxima de entradas no cache L1 em memoria.
     int memoryCacheMaxEntries = 100,
 
+    /// Maximum total L1 size in bytes. `null` means unlimited.
+    ///
+    /// PT-BR: limite total em bytes no cache L1. `null` significa sem limite.
+    int? memoryCacheMaxSizeBytes,
+
     /// Duration for opt-in negative caching of configured HTTP status codes.
     ///
     /// PT-BR: duracao do cache negativo opt-in para status HTTP configurados.
     Duration? negativeCacheDuration,
     Set<int> negativeCacheStatusCodes = const {404},
+
+    /// Optional timeout for sending a network request and stream inactivity.
+    Duration? networkTimeout,
+
+    /// Optional maximum number of bytes accepted from a network response.
+    int? maxDownloadBytes,
 
     /// Enables optional compression before storing bytes.
     ///
@@ -130,9 +141,15 @@ class AllImageCache {
         bytesStorage: FileBytesStorage('$resolvedPath/blobs'),
       );
     }
-    final l1 = LruMemoryStore(maxEntries: memoryCacheMaxEntries);
+    final l1 = LruMemoryStore(
+      maxEntries: memoryCacheMaxEntries,
+      maxSizeBytes: memoryCacheMaxSizeBytes,
+    );
 
-    final networkFetcher = NativeNetworkFetcher();
+    final networkFetcher = NativeNetworkFetcher(
+      timeout: networkTimeout,
+      maxDownloadBytes: maxDownloadBytes,
+    );
     final fetchers = <ImageFetcher>[
       networkFetcher,
       const NativeFileFetcher(),

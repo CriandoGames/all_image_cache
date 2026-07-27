@@ -2,11 +2,44 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:all_image_cache/all_image_cache.dart';
+import 'package:all_image_cache_example/controllers/cache_example_controller.dart';
 import 'package:all_image_cache_example/main.dart';
+import 'package:all_observer/all_observer.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  setUp(() {
+    ObserverConfig.strictMode = true;
+  });
+
+  tearDown(ObserverConfig.reset);
+
+  test(
+    'controller updates its observable status through intent methods',
+    () async {
+      final manager = ImageCacheManager(
+        l1: _MemoryStore(),
+        l2: _MemoryStore(),
+        fetchers: const [_ExampleFetcher()],
+        keyGenerator: _ExampleKeyGenerator(),
+      );
+      final controller = CacheExampleController(
+        manager: manager,
+        directLoadBytes: _onePixelPng,
+      );
+      addTearDown(controller.dispose);
+
+      expect(controller.status.value, CacheExampleController.initialStatus);
+
+      await controller.loadDirectly();
+      expect(controller.status.value, contains('Loaded'));
+
+      await controller.clearCache();
+      expect(controller.status.value, contains('Cache cleared'));
+    },
+  );
+
   testWidgets('example renders and direct manager usage updates stats', (
     tester,
   ) async {
@@ -36,8 +69,12 @@ void main() {
     expect(find.text('Direct manager API'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('direct-load-button')));
-    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () => find.textContaining('Loaded').evaluate().isNotEmpty,
+    );
 
+    expect(find.byKey(const ValueKey('cache-status')), findsOneWidget);
     expect(find.textContaining('Loaded'), findsOneWidget);
     expect(find.textContaining('Disk cache:'), findsOneWidget);
   });
@@ -62,13 +99,23 @@ void main() {
     await tester.ensureVisible(
       find.byKey(const ValueKey('clear-cache-button')),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('clear-cache-button')));
-    await tester.pumpAndSettle();
+    await _pumpUntil(
+      tester,
+      () => find.textContaining('Cache cleared').evaluate().isNotEmpty,
+    );
 
     expect(find.textContaining('Cache cleared'), findsOneWidget);
     expect((await manager.stats()).entryCount, 0);
   });
+}
+
+Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
+  for (var attempt = 0; attempt < 20 && !condition(); attempt++) {
+    await tester.pump(const Duration(milliseconds: 10));
+  }
+  expect(condition(), isTrue);
 }
 
 class _ExampleFetcher implements ImageFetcher {

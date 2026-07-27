@@ -11,11 +11,13 @@ import '../../domain/domain.dart';
 /// olhando o `expiresAt` gravado em [CacheEntryMeta]. Este store só guarda
 /// e ordena por uso.
 class LruMemoryStore implements ImageCacheStore {
-  LruMemoryStore({this.maxEntries = 100});
+  LruMemoryStore({this.maxEntries = 100, this.maxSizeBytes});
 
   final int maxEntries;
+  final int? maxSizeBytes;
 
   final Map<String, _Entry> _entries = <String, _Entry>{};
+  int _totalSizeBytes = 0;
 
   @override
   Future<CachedImageData?> read(String key) async {
@@ -34,7 +36,10 @@ class LruMemoryStore implements ImageCacheStore {
     String? etag,
   }) async {
     final now = DateTime.now();
-    _entries.remove(key);
+    final previous = _entries.remove(key);
+    if (previous != null) {
+      _totalSizeBytes -= previous.meta.sizeBytes;
+    }
     _entries[key] = _Entry(
       bytes,
       CacheEntryMeta(
@@ -46,6 +51,7 @@ class LruMemoryStore implements ImageCacheStore {
         etag: etag,
       ),
     );
+    _totalSizeBytes += bytes.length;
     _evictIfNeeded();
   }
 
@@ -61,12 +67,16 @@ class LruMemoryStore implements ImageCacheStore {
 
   @override
   Future<void> delete(String key) async {
-    _entries.remove(key);
+    final removed = _entries.remove(key);
+    if (removed != null) {
+      _totalSizeBytes -= removed.meta.sizeBytes;
+    }
   }
 
   @override
   Future<void> clear() async {
     _entries.clear();
+    _totalSizeBytes = 0;
   }
 
   @override
@@ -76,21 +86,20 @@ class LruMemoryStore implements ImageCacheStore {
 
   @override
   Future<CacheStoreStats> stats() async {
-    var totalSize = 0;
-    for (final entry in _entries.values) {
-      totalSize += entry.meta.sizeBytes;
-    }
     return CacheStoreStats(
       entryCount: _entries.length,
-      totalSizeBytes: totalSize,
+      totalSizeBytes: _totalSizeBytes,
     );
   }
 
   /// Eviction simples por contagem (o cache de disco é quem aplica
   /// [CleanupStrategy] de verdade; a memória só evita crescer sem limite).
   void _evictIfNeeded() {
-    while (_entries.length > maxEntries) {
-      _entries.remove(_entries.keys.first);
+    while (_entries.isNotEmpty &&
+        (_entries.length > maxEntries ||
+            (maxSizeBytes != null && _totalSizeBytes > maxSizeBytes!))) {
+      final removed = _entries.remove(_entries.keys.first)!;
+      _totalSizeBytes -= removed.meta.sizeBytes;
     }
   }
 }

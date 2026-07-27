@@ -71,10 +71,10 @@ void main() {
     ) async {
       final fetcher = _ControlledTaggedFetcher();
       final manager = _taggedManager(fetcher: fetcher);
-      const sourceA = NetworkImageSource(
+      final sourceA = NetworkImageSource(
         'https://api.example.com/avatar/21.jpg',
       );
-      const sourceB = NetworkImageSource(
+      final sourceB = NetworkImageSource(
         'https://api.example.com/avatar/22.jpg',
       );
 

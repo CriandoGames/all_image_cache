@@ -29,16 +29,38 @@ class CachedImageProvider extends ImageProvider<CachedImageProvider> {
     this.manager,
     this.ttl,
     this.scale = 1.0,
-  });
+  }) : _cacheToken = null;
+
+  const CachedImageProvider._(
+    this.source, {
+    required this.manager,
+    required this.ttl,
+    required this.scale,
+    required Object cacheToken,
+  }) : _cacheToken = cacheToken;
 
   final ImageSource source;
   final ImageCacheManager? manager;
   final Duration? ttl;
   final double scale;
+  final Object? _cacheToken;
 
   @override
   Future<CachedImageProvider> obtainKey(ImageConfiguration configuration) {
-    return SynchronousFuture<CachedImageProvider>(this);
+    final effectiveManager = manager ?? AllImageCache.instance;
+    final token = effectiveManager.obtainProviderCacheToken(source, ttl: ttl);
+    if (identical(token, _cacheToken)) {
+      return SynchronousFuture<CachedImageProvider>(this);
+    }
+    return SynchronousFuture<CachedImageProvider>(
+      CachedImageProvider._(
+        source,
+        manager: manager,
+        ttl: ttl,
+        scale: scale,
+        cacheToken: token,
+      ),
+    );
   }
 
   @override
@@ -84,6 +106,7 @@ class CachedImageProvider extends ImageProvider<CachedImageProvider> {
       other.source == source &&
       other.ttl == ttl &&
       other.scale == scale &&
+      identical(other._cacheToken, _cacheToken) &&
       identical(other.manager, manager);
 
   @override
@@ -91,6 +114,7 @@ class CachedImageProvider extends ImageProvider<CachedImageProvider> {
     source,
     ttl,
     scale,
+    _cacheToken == null ? null : identityHashCode(_cacheToken),
     manager == null ? null : identityHashCode(manager),
   );
 

@@ -10,11 +10,14 @@ dependencies:
     sdk: flutter
   all_image_cache:
     path: ..
+  all_observer: ">=1.5.8  <=2.0.0"
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  custom_lint: ^0.8.1
+  all_observer_lint: ^0.6.1
 
 flutter:
   uses-material-design: true

@@ -82,7 +82,7 @@ void main() {
         fetchers: [fetcher],
         keyGenerator: ValidationKeyGenerator(),
       );
-      const source = NetworkImageSource('https://x.com/a.png');
+      final source = NetworkImageSource('https://x.com/a.png');
 
       final first = await manager.getBytes(source);
       final second = await manager.getBytes(source);
@@ -101,7 +101,7 @@ void main() {
         fetchers: [fetcher],
         keyGenerator: ValidationKeyGenerator(),
       );
-      const source = NetworkImageSource('https://x.com/a.png');
+      final source = NetworkImageSource('https://x.com/a.png');
 
       final bytes = await manager.getBytes(source);
       await l1.clear(); // simula L1 despejado, mas L2 continua com o dado
@@ -126,7 +126,7 @@ void main() {
           fetchers: [fetcher],
           keyGenerator: ValidationKeyGenerator(),
         );
-        const source = NetworkImageSource('https://x.com/a.png');
+        final source = NetworkImageSource('https://x.com/a.png');
 
         final f1 = manager.getBytes(source);
         final f2 = manager.getBytes(source);
@@ -154,7 +154,7 @@ void main() {
         keyGenerator: ValidationKeyGenerator(),
         logger: logger,
       );
-      const source = NetworkImageSource('https://x.com/a.png');
+      final source = NetworkImageSource('https://x.com/a.png');
 
       await expectLater(manager.getBytes(source), throwsException);
       expect(logger.types, contains(CacheEventType.fetchError));
@@ -167,7 +167,7 @@ void main() {
         fetchers: const [],
         keyGenerator: ValidationKeyGenerator(),
       );
-      const source = NetworkImageSource('https://x.com/a.png');
+      final source = NetworkImageSource('https://x.com/a.png');
 
       await expectLater(manager.getBytes(source), throwsStateError);
     });
@@ -190,7 +190,7 @@ void main() {
           maxHeight: 720,
         ),
       );
-      const source = NetworkImageSource('https://x.com/a.png');
+      final source = NetworkImageSource('https://x.com/a.png');
       final key = ValidationKeyGenerator().generate(source);
 
       final result = await manager.getBytes(source);
@@ -218,7 +218,7 @@ void main() {
         keyGenerator: ValidationKeyGenerator(),
         logger: logger,
       );
-      const source = NetworkImageSource('https://x.com/a.png');
+      final source = NetworkImageSource('https://x.com/a.png');
 
       await manager.getBytes(source);
 
@@ -240,7 +240,7 @@ void main() {
         keyGenerator: ValidationKeyGenerator(),
         logger: logger,
       );
-      const source = NetworkImageSource('https://x.com/a.png');
+      final source = NetworkImageSource('https://x.com/a.png');
 
       await manager.getBytes(source);
       logger.events.clear();
@@ -259,7 +259,7 @@ void main() {
         fetchers: [fetcher],
         keyGenerator: ValidationKeyGenerator(),
       );
-      const source = NetworkImageSource('https://x.com/a.png');
+      final source = NetworkImageSource('https://x.com/a.png');
       final key = ValidationKeyGenerator().generate(source);
 
       await manager.getBytes(source);
@@ -296,7 +296,7 @@ void main() {
         fetchers: [fetcher],
         keyGenerator: ValidationKeyGenerator(),
       );
-      const source = NetworkImageSource('https://x.com/precache.svg');
+      final source = NetworkImageSource('https://x.com/precache.svg');
       final key = ValidationKeyGenerator().generate(source);
 
       await manager.precache(source);
@@ -318,8 +318,8 @@ void main() {
         maxEntries: 1,
       );
 
-      await manager.getBytes(const NetworkImageSource('https://x.com/a.png'));
-      await manager.getBytes(const NetworkImageSource('https://x.com/b.png'));
+      await manager.getBytes(NetworkImageSource('https://x.com/a.png'));
+      await manager.getBytes(NetworkImageSource('https://x.com/b.png'));
 
       final stats = await manager.stats();
       expect(stats.entryCount, 1);
@@ -338,8 +338,8 @@ void main() {
           maxEntries: 1, // sem estratégia -> NoCleanupStrategy -> não evita
         );
 
-        await manager.getBytes(const NetworkImageSource('https://x.com/a.png'));
-        await manager.getBytes(const NetworkImageSource('https://x.com/b.png'));
+        await manager.getBytes(NetworkImageSource('https://x.com/a.png'));
+        await manager.getBytes(NetworkImageSource('https://x.com/b.png'));
 
         final stats = await manager.stats();
         expect(stats.entryCount, 2);
@@ -357,7 +357,7 @@ void main() {
         keyGenerator: ValidationKeyGenerator(),
       );
 
-      await manager.getBytes(const NetworkImageSource('https://x.com/a.png'));
+      await manager.getBytes(NetworkImageSource('https://x.com/a.png'));
       await manager.clear();
 
       expect((await l1.stats()).entryCount, 0);
@@ -376,7 +376,7 @@ void main() {
         fetchers: [fetcher],
         keyGenerator: ValidationKeyGenerator(),
       );
-      const source = NetworkImageSource('https://x.com/avatar.png');
+      final source = NetworkImageSource('https://x.com/avatar.png');
       final key = ValidationKeyGenerator().generate(source);
 
       await manager.getBytes(source, ttl: const Duration(days: 7));
@@ -399,7 +399,7 @@ void main() {
         fetchers: [fetcher],
         keyGenerator: ValidationKeyGenerator(),
       );
-      const source = NetworkImageSource('https://x.com/legacy.png');
+      final source = NetworkImageSource('https://x.com/legacy.png');
       final key = ValidationKeyGenerator().generate(source);
 
       await manager.getBytes(source);
@@ -420,7 +420,7 @@ void main() {
         fetchers: [fetcher],
         keyGenerator: ValidationKeyGenerator(),
       );
-      const source = NetworkImageSource('https://x.com/legacy-zero.png');
+      final source = NetworkImageSource('https://x.com/legacy-zero.png');
 
       await manager.getBytes(source);
       await manager.getBytes(source, ttl: Duration.zero);
@@ -437,7 +437,7 @@ void main() {
         keyGenerator: ValidationKeyGenerator(),
         defaultTtl: Duration.zero,
       );
-      const source = NetworkImageSource('https://x.com/feed.png');
+      final source = NetworkImageSource('https://x.com/feed.png');
 
       await manager.getBytes(source);
       await Future<void>.delayed(Duration.zero);
@@ -459,8 +459,8 @@ void main() {
             : null,
       );
 
-      const avatar = NetworkImageSource('https://x.com/avatar/1.png');
-      const banner = NetworkImageSource('https://x.com/banner/1.png');
+      final avatar = NetworkImageSource('https://x.com/avatar/1.png');
+      final banner = NetworkImageSource('https://x.com/banner/1.png');
 
       await manager.getBytes(avatar);
       await Future<void>.delayed(Duration.zero);
@@ -481,7 +481,7 @@ void main() {
         defaultTtl: Duration.zero,
         ttlResolver: (_) => Duration.zero,
       );
-      const source = NetworkImageSource('https://x.com/override.png');
+      final source = NetworkImageSource('https://x.com/override.png');
 
       await manager.getBytes(source, ttl: const Duration(days: 1));
       await Future<void>.delayed(Duration.zero);

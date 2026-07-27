@@ -4,8 +4,8 @@ import 'package:all_image_cache/all_image_cache.dart';
 import 'package:all_image_cache/src/data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _sourceA = NetworkImageSource('https://api.example.com/avatar/1.jpg');
-const _sourceB = NetworkImageSource('https://api.example.com/avatar/87.jpg');
+final _sourceA = NetworkImageSource('https://api.example.com/avatar/1.jpg');
+final _sourceB = NetworkImageSource('https://api.example.com/avatar/87.jpg');
 
 void main() {
   group('default cache-key collision regressions', () {

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -7,10 +8,16 @@ import '../../domain/domain.dart';
 
 /// Fetcher padrao pra [NetworkImageSource], usando `package:http`.
 class NativeNetworkFetcher implements ImageFetcher {
-  NativeNetworkFetcher({http.Client? client})
-    : _client = client ?? http.Client();
+  NativeNetworkFetcher({
+    http.Client? client,
+    this.timeout,
+    this.maxDownloadBytes,
+  }) : assert(maxDownloadBytes == null || maxDownloadBytes >= 0),
+       _client = client ?? http.Client();
 
   final http.Client _client;
+  final Duration? timeout;
+  final int? maxDownloadBytes;
 
   @override
   bool canFetch(ImageSource source) => source is NetworkImageSource;
@@ -40,23 +47,56 @@ class NativeNetworkFetcher implements ImageFetcher {
     final request = http.Request('GET', uri);
     request.headers.addAll(source.headers ?? const <String, String>{});
 
-    final response = await _client.send(request);
+    final http.StreamedResponse response;
+    try {
+      final responseFuture = _client.send(request);
+      response = timeout == null
+          ? await responseFuture
+          : await responseFuture.timeout(timeout!);
+    } on TimeoutException {
+      throw ImageNetworkTimeoutException(timeout!);
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      final safeOrigin = Uri(
+        scheme: uri.scheme,
+        host: uri.host,
+        port: uri.hasPort ? uri.port : null,
+      );
       throw ImageHttpException(
-        'GET ${source.url} retornou ${response.statusCode}',
+        'Network image request returned ${response.statusCode}',
         statusCode: response.statusCode,
-        uri: uri,
+        uri: safeOrigin,
       );
     }
 
     final total = response.contentLength;
+    final maxBytes = maxDownloadBytes;
+    if (maxBytes != null && total != null && total > maxBytes) {
+      throw ImageDownloadTooLargeException(
+        maxBytes: maxBytes,
+        receivedBytes: total,
+      );
+    }
     final builder = BytesBuilder(copy: false);
     var received = 0;
 
-    await for (final chunk in response.stream) {
-      builder.add(chunk);
-      received += chunk.length;
-      onProgress?.call(received, total);
+    try {
+      final stream = timeout == null
+          ? response.stream
+          : response.stream.timeout(timeout!);
+      await for (final chunk in stream) {
+        received += chunk.length;
+        if (maxBytes != null && received > maxBytes) {
+          throw ImageDownloadTooLargeException(
+            maxBytes: maxBytes,
+            receivedBytes: received,
+          );
+        }
+        builder.add(chunk);
+        onProgress?.call(received, total);
+      }
+    } on TimeoutException {
+      throw ImageNetworkTimeoutException(timeout!);
     }
 
     return builder.takeBytes();

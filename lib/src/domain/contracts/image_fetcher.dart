@@ -23,6 +23,32 @@ class ImageHttpException implements Exception {
   String toString() => 'ImageHttpException($statusCode, $message, uri: $uri)';
 }
 
+/// Thrown when a network image exceeds its configured byte limit.
+class ImageDownloadTooLargeException implements Exception {
+  const ImageDownloadTooLargeException({
+    required this.maxBytes,
+    required this.receivedBytes,
+  });
+
+  final int maxBytes;
+  final int receivedBytes;
+
+  @override
+  String toString() =>
+      'ImageDownloadTooLargeException(maxBytes: $maxBytes, '
+      'receivedBytes: $receivedBytes)';
+}
+
+/// Thrown when a configured network timeout elapses.
+class ImageNetworkTimeoutException implements Exception {
+  const ImageNetworkTimeoutException(this.timeout);
+
+  final Duration timeout;
+
+  @override
+  String toString() => 'ImageNetworkTimeoutException(timeout: $timeout)';
+}
+
 /// Loads raw bytes from an [ImageSource].
 ///
 /// The engine can receive multiple fetchers. [canFetch] decides which fetcher

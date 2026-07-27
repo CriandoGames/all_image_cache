@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:all_image_cache/all_image_cache.dart';
 import 'package:all_image_cache/src/data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 
 void main() {
   group('LruMemoryStore', () {
@@ -37,6 +39,16 @@ void main() {
       expect(await store.read('c'), isNotNull);
     });
 
+    test('maxSizeBytes evicts LRU entries until total fits', () async {
+      final store = LruMemoryStore(maxEntries: 10, maxSizeBytes: 10);
+      await store.write('a', Uint8List(6));
+      await store.write('b', Uint8List(6));
+
+      expect(await store.read('a'), isNull);
+      expect(await store.read('b'), isNotNull);
+      expect((await store.stats()).totalSizeBytes, lessThanOrEqualTo(10));
+    });
+
     test('clear remove tudo', () async {
       final store = LruMemoryStore();
       await store.write('a', Uint8List.fromList([1]));
@@ -49,20 +61,20 @@ void main() {
   group('ValidationKeyGenerator', () {
     test('mesma fonte gera sempre a mesma chave', () {
       final gen = ValidationKeyGenerator();
-      const source = NetworkImageSource('https://x.com/a.png');
+      final source = NetworkImageSource('https://x.com/a.png');
       expect(gen.generate(source), gen.generate(source));
     });
 
     test('fontes diferentes geram chaves diferentes', () {
       final gen = ValidationKeyGenerator();
-      const a = NetworkImageSource('https://x.com/a.png');
-      const b = NetworkImageSource('https://x.com/b.png');
+      final a = NetworkImageSource('https://x.com/a.png');
+      final b = NetworkImageSource('https://x.com/b.png');
       expect(gen.generate(a), isNot(equals(gen.generate(b))));
     });
 
     test('hash function customizada é usada', () {
       final gen = ValidationKeyGenerator(hash: (input) => 'fixed');
-      const source = NetworkImageSource('https://x.com/a.png');
+      final source = NetworkImageSource('https://x.com/a.png');
       expect(gen.generate(source), 'fixed');
     });
   });
@@ -84,20 +96,119 @@ void main() {
       final fetcher = NativeNetworkFetcher();
 
       await expectLater(
-        fetcher.fetch(const NetworkImageSource('')),
+        fetcher.fetch(NetworkImageSource('')),
         throwsArgumentError,
       );
       await expectLater(
-        fetcher.fetch(const NetworkImageSource('notaurl')),
+        fetcher.fetch(NetworkImageSource('notaurl')),
         throwsArgumentError,
       );
       await expectLater(
-        fetcher.fetch(const NetworkImageSource('file:///tmp/a.png')),
+        fetcher.fetch(NetworkImageSource('file:///tmp/a.png')),
         throwsArgumentError,
       );
 
       fetcher.close();
     });
+
+    test('rejects known Content-Length before reading the body', () async {
+      var bodyWasListened = false;
+      final body = Stream<List<int>>.multi((controller) {
+        bodyWasListened = true;
+        controller.close();
+      });
+      final fetcher = NativeNetworkFetcher(
+        client: _StubClient(
+          (_) async => http.StreamedResponse(body, 200, contentLength: 11),
+        ),
+        maxDownloadBytes: 10,
+      );
+
+      await expectLater(
+        fetcher.fetch(NetworkImageSource('https://x.com/large.png')),
+        throwsA(isA<ImageDownloadTooLargeException>()),
+      );
+      expect(bodyWasListened, isFalse);
+
+      fetcher.close();
+    });
+
+    test(
+      'rejects chunked body as soon as it exceeds maxDownloadBytes',
+      () async {
+        var emittedChunks = 0;
+        Stream<List<int>> body() async* {
+          for (final chunk in <List<int>>[
+            List<int>.filled(6, 1),
+            List<int>.filled(6, 2),
+            List<int>.filled(6, 3),
+          ]) {
+            emittedChunks++;
+            yield chunk;
+          }
+        }
+
+        final fetcher = NativeNetworkFetcher(
+          client: _StubClient((_) async => http.StreamedResponse(body(), 200)),
+          maxDownloadBytes: 10,
+        );
+
+        await expectLater(
+          fetcher.fetch(NetworkImageSource('https://x.com/chunked.png')),
+          throwsA(isA<ImageDownloadTooLargeException>()),
+        );
+        expect(emittedChunks, 2);
+
+        fetcher.close();
+      },
+    );
+
+    test('produces a specific error when sending times out', () async {
+      final never = Completer<http.StreamedResponse>();
+      final fetcher = NativeNetworkFetcher(
+        client: _StubClient((_) => never.future),
+        timeout: const Duration(milliseconds: 20),
+      );
+
+      await expectLater(
+        fetcher.fetch(NetworkImageSource('https://x.com/slow.png')),
+        throwsA(isA<ImageNetworkTimeoutException>()),
+      );
+
+      fetcher.close();
+    });
+
+    test(
+      'HTTP errors do not expose sensitive URL path or query data',
+      () async {
+        final fetcher = NativeNetworkFetcher(
+          client: _StubClient(
+            (_) async => http.StreamedResponse(const Stream.empty(), 403),
+          ),
+        );
+
+        Object? captured;
+        try {
+          await fetcher.fetch(
+            NetworkImageSource(
+              'https://api.example.com/users/private/avatar.png?token=secret',
+            ),
+          );
+        } catch (error) {
+          captured = error;
+        }
+
+        expect(captured, isA<ImageHttpException>());
+        expect(captured.toString(), isNot(contains('private')));
+        expect(captured.toString(), isNot(contains('secret')));
+        expect(
+          (captured! as ImageHttpException).uri.toString(),
+          'https://api.example.com',
+        );
+
+        fetcher.close();
+      },
+    );
   });
 
   group('TtlCleanupStrategy / LruCleanupStrategy', () {
@@ -151,4 +262,16 @@ void main() {
       expect(evicted, isEmpty);
     });
   });
+}
+
+class _StubClient extends http.BaseClient {
+  _StubClient(this.handler);
+
+  final Future<http.StreamedResponse> Function(http.BaseRequest request)
+  handler;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    return handler(request);
+  }
 }

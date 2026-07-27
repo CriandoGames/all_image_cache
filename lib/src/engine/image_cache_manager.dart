@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -72,10 +74,18 @@ class ImageCacheManager {
   ///
   /// PT-BR: fetches em andamento, por chave; evita que duas chamadas
   /// simultaneas para a mesma fonte disparem dois downloads.
-  final Map<String, Future<Uint8List>> _inFlight =
-      <String, Future<Uint8List>>{};
+  final Map<String, _InFlightEntry> _inFlight = <String, _InFlightEntry>{};
   final Map<String, _NegativeCacheEntry> _negativeCache =
       <String, _NegativeCacheEntry>{};
+  final Map<String, int> _keyGenerations = <String, int>{};
+  final Map<String, int> _activeOperations = <String, int>{};
+  final Map<String, Future<void>> _keyMutations = <String, Future<void>>{};
+  final LinkedHashMap<_ProviderCacheIdentity, _ProviderCacheRecord>
+  _providerCacheRecords =
+      LinkedHashMap<_ProviderCacheIdentity, _ProviderCacheRecord>();
+
+  static const int _maxProviderCacheRecords = 1000;
+  int _cacheGeneration = 0;
 
   /// Resolves bytes for [source].
   ///
@@ -100,14 +110,52 @@ class ImageCacheManager {
       _negativeCache.remove(key);
     }
 
+    final generation = _generationFor(key);
     final existing = _inFlight[key];
-    if (existing != null) return existing;
+    if (existing != null && existing.generation == generation) {
+      return existing.future;
+    }
 
-    final future = _resolve(key, source, ttl, onProgress).whenComplete(() {
-      _inFlight.remove(key);
-    });
-    _inFlight[key] = future;
+    late final _InFlightEntry entry;
+    _activeOperations[key] = (_activeOperations[key] ?? 0) + 1;
+    final future = _resolve(key, source, ttl, onProgress, generation)
+        .whenComplete(() {
+          if (identical(_inFlight[key], entry)) {
+            _inFlight.remove(key);
+          }
+          _finishOperation(key);
+        });
+    entry = _InFlightEntry(future, generation);
+    _inFlight[key] = entry;
     return future;
+  }
+
+  /// Returns the identity token used by [CachedImageProvider]'s Flutter cache
+  /// key for [source].
+  ///
+  /// The token changes after its effective TTL expires or the source is
+  /// invalidated. Records are kept in a bounded LRU; dropping a record is safe
+  /// because a newly allocated token never compares equal to an older one.
+  Object obtainProviderCacheToken(ImageSource source, {Duration? ttl}) {
+    final key = _keyGenerator.generate(source);
+    final effectiveTtl = _ttlFor(source, ttl);
+    if (effectiveTtl != null && effectiveTtl <= Duration.zero) {
+      return Object();
+    }
+
+    final identity = _ProviderCacheIdentity(key, effectiveTtl);
+    var record = _providerCacheRecords.remove(identity);
+    if (record != null &&
+        record.expiresAt != null &&
+        !record.expiresAt!.isAfter(DateTime.now())) {
+      record = null;
+    }
+    record ??= _ProviderCacheRecord(Object());
+    _providerCacheRecords[identity] = record;
+    while (_providerCacheRecords.length > _maxProviderCacheRecords) {
+      _providerCacheRecords.remove(_providerCacheRecords.keys.first);
+    }
+    return record.token;
   }
 
   /// Loads [source] into cache without requiring callers to use returned bytes.
@@ -129,11 +177,17 @@ class ImageCacheManager {
     ImageSource source,
     Duration? ttl,
     FetchProgressCallback? onProgress,
+    _CacheGeneration generation,
   ) async {
     final effectiveTtl = _ttlFor(source, ttl);
     final memoryHit = await _l1.read(key);
     if (memoryHit != null && _isUsableHit(memoryHit, effectiveTtl)) {
-      await _adoptTtlIfNeeded(key, memoryHit, effectiveTtl);
+      await _adoptTtlIfNeeded(key, memoryHit, effectiveTtl, generation);
+      _recordProviderExpiry(
+        key,
+        effectiveTtl,
+        _expiresAtFor(memoryHit, effectiveTtl),
+      );
       _logger.log(CacheEvent(CacheEventType.hitMemory, key: key));
       return memoryHit.bytes;
     }
@@ -142,17 +196,24 @@ class ImageCacheManager {
     if (diskHit != null && _isUsableHit(diskHit, effectiveTtl)) {
       _logger.log(CacheEvent(CacheEventType.hitDisk, key: key));
       final expiresAt = _expiresAtFor(diskHit, effectiveTtl);
-      await _l2.touch(key);
-      if (diskHit.meta.expiresAt == null && expiresAt != null) {
-        await _l2.write(key, diskHit.bytes, expiresAt: expiresAt);
-      }
+      await _withKeyMutation(key, () async {
+        if (!_isCurrent(key, generation)) return;
+        await _l2.touch(key);
+        if (diskHit.meta.expiresAt == null && expiresAt != null) {
+          await _l2.write(key, diskHit.bytes, expiresAt: expiresAt);
+        }
+      });
       // Repopula L1 pra próxima leitura não precisar tocar disco de novo.
-      await _l1.write(
-        key,
-        diskHit.bytes,
-        expiresAt: expiresAt,
-        etag: diskHit.meta.etag,
-      );
+      await _withKeyMutation(key, () async {
+        if (!_isCurrent(key, generation)) return;
+        await _l1.write(
+          key,
+          diskHit.bytes,
+          expiresAt: expiresAt,
+          etag: diskHit.meta.etag,
+        );
+      });
+      _recordProviderExpiry(key, effectiveTtl, expiresAt);
       return diskHit.bytes;
     }
 
@@ -163,10 +224,12 @@ class ImageCacheManager {
         source,
         effectiveTtl,
         onProgress,
+        generation,
       );
     } catch (_) {
       final staleHit = diskHit ?? memoryHit;
       if (staleHit == null) rethrow;
+      _recordProviderExpiry(key, effectiveTtl, DateTime.now());
       _logger.log(CacheEvent(CacheEventType.hitStale, key: key));
       return staleHit.bytes;
     }
@@ -177,6 +240,7 @@ class ImageCacheManager {
     ImageSource source,
     Duration? ttl,
     FetchProgressCallback? onProgress,
+    _CacheGeneration generation,
   ) async {
     final fetcher = _fetchers.where((f) => f.canFetch(source)).firstOrNull;
     if (fetcher == null) {
@@ -194,7 +258,9 @@ class ImageCacheManager {
       _logger.log(
         CacheEvent(CacheEventType.fetchError, key: key, error: error),
       );
-      _cacheNegativeErrorIfNeeded(key, error);
+      if (_isCurrent(key, generation)) {
+        _cacheNegativeErrorIfNeeded(key, error);
+      }
       rethrow;
     }
     _logger.log(
@@ -222,8 +288,14 @@ class ImageCacheManager {
     }
 
     final expiresAt = ttl == null ? null : DateTime.now().add(ttl);
-    await _l2.write(key, finalBytes, expiresAt: expiresAt);
-    await _l1.write(key, finalBytes, expiresAt: expiresAt);
+    final stored = await _withKeyMutation(key, () async {
+      if (!_isCurrent(key, generation)) return false;
+      await _l2.write(key, finalBytes, expiresAt: expiresAt);
+      await _l1.write(key, finalBytes, expiresAt: expiresAt);
+      return true;
+    });
+    if (!stored) return finalBytes;
+    _recordProviderExpiry(key, ttl, expiresAt);
     _logger.log(
       CacheEvent(
         CacheEventType.stored,
@@ -244,11 +316,17 @@ class ImageCacheManager {
     Uint8List bytes, {
     DateTime? expiresAt,
   }) async {
+    final generation = _generationFor(key);
     final finalBytes = _looksLikeSvg(bytes)
         ? bytes
         : await _compressor.compress(bytes, _compressOptions);
-    await _l2.write(key, finalBytes, expiresAt: expiresAt);
-    await _l1.write(key, finalBytes, expiresAt: expiresAt);
+    final stored = await _withKeyMutation(key, () async {
+      if (!_isCurrent(key, generation)) return false;
+      await _l2.write(key, finalBytes, expiresAt: expiresAt);
+      await _l1.write(key, finalBytes, expiresAt: expiresAt);
+      return true;
+    });
+    if (!stored) return;
     _logger.log(
       CacheEvent(
         CacheEventType.stored,
@@ -260,12 +338,43 @@ class ImageCacheManager {
   }
 
   Future<void> evict(String key) async {
-    await _l1.delete(key);
-    await _l2.delete(key);
+    _invalidateKey(key);
+    await _withKeyMutation(key, () async {
+      await _l1.delete(key);
+      await _l2.delete(key);
+    });
+    if (!_activeOperations.containsKey(key)) {
+      _keyGenerations.remove(key);
+    }
     _logger.log(CacheEvent(CacheEventType.evicted, key: key));
   }
 
+  /// Invalidates [source] without requiring callers to know cache-key details.
+  Future<void> evictSource(ImageSource source) {
+    return evict(_keyGenerator.generate(source));
+  }
+
+  /// Invalidates [source], fetches it again, and stores the fresh result.
+  ///
+  /// Any request for the same source that started before this call may still
+  /// receive its own bytes, but cannot overwrite the refreshed cache entry.
+  Future<Uint8List> refresh(
+    ImageSource source, {
+    Duration? ttl,
+    FetchProgressCallback? onProgress,
+  }) async {
+    await evictSource(source);
+    return getBytes(source, ttl: ttl, onProgress: onProgress);
+  }
+
   Future<void> clear() async {
+    _cacheGeneration++;
+    _keyGenerations.clear();
+    _inFlight.clear();
+    _negativeCache.clear();
+    _providerCacheRecords.clear();
+    final pendingMutations = _keyMutations.values.toList(growable: false);
+    await Future.wait(pendingMutations);
     await _l1.clear();
     await _l2.clear();
     _logger.log(const CacheEvent(CacheEventType.cleared, key: '*'));
@@ -283,9 +392,7 @@ class ImageCacheManager {
         maxSizeBytes: _maxSizeBytes,
       );
       for (final key in toEvict) {
-        await _l1.delete(key);
-        await _l2.delete(key);
-        _logger.log(CacheEvent(CacheEventType.evicted, key: key));
+        await evict(key);
       }
     } catch (_) {
       // Falha de limpeza não deve derrubar o fluxo normal de cache — a
@@ -336,11 +443,63 @@ class ImageCacheManager {
     String key,
     CachedImageData hit,
     Duration? ttl,
+    _CacheGeneration generation,
   ) async {
     final expiresAt = _expiresAtFor(hit, ttl);
     if (hit.meta.expiresAt != null || expiresAt == null) return;
-    await _l1.write(key, hit.bytes, expiresAt: expiresAt);
-    await _l2.write(key, hit.bytes, expiresAt: expiresAt);
+    await _withKeyMutation(key, () async {
+      if (!_isCurrent(key, generation)) return;
+      await _l1.write(key, hit.bytes, expiresAt: expiresAt);
+      await _l2.write(key, hit.bytes, expiresAt: expiresAt);
+    });
+  }
+
+  _CacheGeneration _generationFor(String key) {
+    return _CacheGeneration(_cacheGeneration, _keyGenerations[key] ?? 0);
+  }
+
+  bool _isCurrent(String key, _CacheGeneration generation) {
+    return generation == _generationFor(key);
+  }
+
+  void _invalidateKey(String key) {
+    _keyGenerations[key] = (_keyGenerations[key] ?? 0) + 1;
+    _inFlight.remove(key);
+    _negativeCache.remove(key);
+    _providerCacheRecords.removeWhere((identity, _) => identity.key == key);
+  }
+
+  void _finishOperation(String key) {
+    final remaining = (_activeOperations[key] ?? 1) - 1;
+    if (remaining > 0) {
+      _activeOperations[key] = remaining;
+      return;
+    }
+    _activeOperations.remove(key);
+    _keyGenerations.remove(key);
+  }
+
+  Future<T> _withKeyMutation<T>(String key, Future<T> Function() action) async {
+    final previous = _keyMutations[key] ?? Future<void>.value();
+    final completed = Completer<void>();
+    _keyMutations[key] = completed.future;
+    try {
+      await previous;
+      return await action();
+    } finally {
+      completed.complete();
+      if (identical(_keyMutations[key], completed.future)) {
+        _keyMutations.remove(key);
+      }
+    }
+  }
+
+  void _recordProviderExpiry(String key, Duration? ttl, DateTime? expiresAt) {
+    final identity = _ProviderCacheIdentity(key, ttl);
+    final record = _providerCacheRecords.remove(identity);
+    if (record == null) return;
+    record.expiresAt = expiresAt;
+    _providerCacheRecords[identity] = record;
   }
 }
 
@@ -353,6 +512,48 @@ class _NegativeCacheEntry {
 
   final Object error;
   final DateTime expiresAt;
+}
+
+class _InFlightEntry {
+  const _InFlightEntry(this.future, this.generation);
+
+  final Future<Uint8List> future;
+  final _CacheGeneration generation;
+}
+
+class _CacheGeneration {
+  const _CacheGeneration(this.global, this.key);
+
+  final int global;
+  final int key;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _CacheGeneration && other.global == global && other.key == key;
+
+  @override
+  int get hashCode => Object.hash(global, key);
+}
+
+class _ProviderCacheIdentity {
+  const _ProviderCacheIdentity(this.key, this.ttl);
+
+  final String key;
+  final Duration? ttl;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ProviderCacheIdentity && other.key == key && other.ttl == ttl;
+
+  @override
+  int get hashCode => Object.hash(key, ttl);
+}
+
+class _ProviderCacheRecord {
+  _ProviderCacheRecord(this.token);
+
+  final Object token;
+  DateTime? expiresAt;
 }
 
 bool _looksLikeSvg(Uint8List bytes) {

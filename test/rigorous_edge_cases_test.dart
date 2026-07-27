@@ -82,19 +82,19 @@ ImageCacheManager _manager({
 void main() {
   group('network headers', () {
     test('NetworkImageSource equality and hashCode include headers', () {
-      const a = NetworkImageSource(
+      final a = NetworkImageSource(
         'https://api.example.com/avatar',
         headers: {'Authorization': 'Bearer a'},
       );
-      const sameDifferentOrder = NetworkImageSource(
+      final sameDifferentOrder = NetworkImageSource(
         'https://api.example.com/avatar',
         headers: {'X-Tenant': '1', 'Authorization': 'Bearer a'},
       );
-      const sameOrderChanged = NetworkImageSource(
+      final sameOrderChanged = NetworkImageSource(
         'https://api.example.com/avatar',
         headers: {'Authorization': 'Bearer a', 'X-Tenant': '1'},
       );
-      const b = NetworkImageSource(
+      final b = NetworkImageSource(
         'https://api.example.com/avatar',
         headers: {'Authorization': 'Bearer b'},
       );
@@ -108,16 +108,16 @@ void main() {
       'ValidationKeyGenerator includes headers with deterministic order',
       () {
         final gen = ValidationKeyGenerator();
-        const noHeaders = NetworkImageSource('https://api.example.com/avatar');
-        const tokenA = NetworkImageSource(
+        final noHeaders = NetworkImageSource('https://api.example.com/avatar');
+        final tokenA = NetworkImageSource(
           'https://api.example.com/avatar',
           headers: {'Authorization': 'Bearer a', 'X-Tenant': '1'},
         );
-        const tokenAReordered = NetworkImageSource(
+        final tokenAReordered = NetworkImageSource(
           'https://api.example.com/avatar',
           headers: {'X-Tenant': '1', 'Authorization': 'Bearer a'},
         );
-        const tokenB = NetworkImageSource(
+        final tokenB = NetworkImageSource(
           'https://api.example.com/avatar',
           headers: {'Authorization': 'Bearer b', 'X-Tenant': '1'},
         );
@@ -132,15 +132,15 @@ void main() {
       'AllValidationsKeyGenerator includes headers with deterministic order',
       () {
         final gen = AllValidationsKeyGenerator();
-        const tokenA = NetworkImageSource(
+        final tokenA = NetworkImageSource(
           'https://api.example.com/avatar',
           headers: {'Authorization': 'Bearer a', 'X-Tenant': '1'},
         );
-        const tokenAReordered = NetworkImageSource(
+        final tokenAReordered = NetworkImageSource(
           'https://api.example.com/avatar',
           headers: {'X-Tenant': '1', 'Authorization': 'Bearer a'},
         );
-        const tokenB = NetworkImageSource(
+        final tokenB = NetworkImageSource(
           'https://api.example.com/avatar',
           headers: {'Authorization': 'Bearer b', 'X-Tenant': '1'},
         );
@@ -159,11 +159,11 @@ void main() {
           l2: LruMemoryStore(),
           fetcher: fetcher,
         );
-        const tokenA = NetworkImageSource(
+        final tokenA = NetworkImageSource(
           'https://api.example.com/avatar',
           headers: {'Authorization': 'Bearer a'},
         );
-        const tokenB = NetworkImageSource(
+        final tokenB = NetworkImageSource(
           'https://api.example.com/avatar',
           headers: {'Authorization': 'Bearer b'},
         );
@@ -186,7 +186,7 @@ void main() {
         final l1 = LruMemoryStore();
         final l2 = LruMemoryStore();
         final manager = _manager(l1: l1, l2: l2, fetcher: fetcher);
-        const source = NetworkImageSource('https://api.example.com/avatar');
+        final source = NetworkImageSource('https://api.example.com/avatar');
         final key = ValidationKeyGenerator().generate(source);
         final expired = DateTime.now().subtract(const Duration(seconds: 1));
         final fresh = DateTime.now().add(const Duration(days: 1));
@@ -215,7 +215,7 @@ void main() {
       final l1 = LruMemoryStore();
       final l2 = LruMemoryStore();
       final manager = _manager(l1: l1, l2: l2, fetcher: fetcher);
-      const source = NetworkImageSource('https://api.example.com/avatar');
+      final source = NetworkImageSource('https://api.example.com/avatar');
       final key = ValidationKeyGenerator().generate(source);
       final expired = DateTime.now().subtract(const Duration(seconds: 1));
 
@@ -246,7 +246,7 @@ void main() {
           l2: l2,
           fetcher: const _ThrowingFetcher(SocketException('offline')),
         );
-        const source = NetworkImageSource('https://api.example.com/avatar');
+        final source = NetworkImageSource('https://api.example.com/avatar');
         final key = ValidationKeyGenerator().generate(source);
         final expired = DateTime.now().subtract(const Duration(seconds: 1));
 
@@ -272,7 +272,7 @@ void main() {
         fetcher: fetcher,
         negativeCacheDuration: const Duration(minutes: 1),
       );
-      const source = NetworkImageSource('https://api.example.com/missing.png');
+      final source = NetworkImageSource('https://api.example.com/missing.png');
 
       await expectLater(
         manager.getBytes(source),
@@ -296,7 +296,7 @@ void main() {
         fetcher: fetcher,
         negativeCacheDuration: const Duration(minutes: 1),
       );
-      const source = NetworkImageSource('https://api.example.com/private.png');
+      final source = NetworkImageSource('https://api.example.com/private.png');
 
       await expectLater(
         manager.getBytes(source),
@@ -322,7 +322,7 @@ void main() {
           fetcher: fetcher,
           compressor: const _FailingCompressor(),
         );
-        const source = NetworkImageSource('https://api.example.com/avatar');
+        final source = NetworkImageSource('https://api.example.com/avatar');
         final key = ValidationKeyGenerator().generate(source);
 
         await expectLater(manager.getBytes(source), throwsStateError);
@@ -343,7 +343,7 @@ void main() {
         cleanupStrategy: const LruCleanupStrategy(),
         maxEntries: 1,
       );
-      const source = NetworkImageSource('https://api.example.com/avatar');
+      final source = NetworkImageSource('https://api.example.com/avatar');
       final key = ValidationKeyGenerator().generate(source);
 
       final result = await manager.getBytes(source);
@@ -374,7 +374,7 @@ void main() {
       );
 
       final result = await manager.getBytes(
-        const NetworkImageSource('https://api.example.com/icon.svg'),
+        NetworkImageSource('https://api.example.com/icon.svg'),
       );
 
       expect(result, svgBytes);
@@ -407,7 +407,7 @@ void main() {
       );
 
       final result = await manager.getBytes(
-        const NetworkImageSource('https://api.example.com/image.png'),
+        NetworkImageSource('https://api.example.com/image.png'),
       );
 
       expect(result, [1, 2, 3, 0]);

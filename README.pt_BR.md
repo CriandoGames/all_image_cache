@@ -5,7 +5,7 @@ Portugues | [English](https://github.com/CriandoGames/all_image_cache/blob/main/
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![99 testes](https://img.shields.io/badge/tests-81-brightgreen)
+![119 testes](https://img.shields.io/badge/tests-81-brightgreen)
 
 Cache de imagens para Flutter com L1 em memoria, L2 persistente, fontes de rede/arquivo/bytes, suporte SVG, compressao opcional, fallback stale, cache negativo e widgets prontos para producao.
 
@@ -18,7 +18,7 @@ flutter pub add all_image_cache
 ```
 ```yaml
 dependencies:
-  all_image_cache: ^0.0.6
+  all_image_cache: ^0.0.7
 ```
 
 ```dart
@@ -195,7 +195,7 @@ Na API direta:
 
 ```dart
 final bytes = await AllImageCache.instance.getBytes(
-  const NetworkImageSource('https://api.example.com/me/avatar'),
+  NetworkImageSource('https://api.example.com/me/avatar'),
   ttl: const Duration(hours: 6),
 );
 ```
@@ -301,6 +301,9 @@ sem limpeza arbitraria a cada inicializacao.
 - compressao opcional;
 - fallback stale quando refresh falha;
 - cache negativo opt-in para HTTP 404 ou outros status;
+- invalidacao segura por source com `evictSource` e `refresh`;
+- limite L1 por entradas e bytes;
+- timeout e limite opcional de download;
 - API testavel por contratos.
 
 ## Exemplo de configuracao
@@ -310,6 +313,9 @@ await AllImageCache.init(
   maxEntries: 300,
   maxSizeBytes: 200 * 1024 * 1024,
   memoryCacheMaxEntries: 120,
+  memoryCacheMaxSizeBytes: 64 * 1024 * 1024,
+  networkTimeout: const Duration(seconds: 30),
+  maxDownloadBytes: 20 * 1024 * 1024,
   defaultTtl: const Duration(days: 7),
   ttlResolver: (source) {
     if (source is NetworkImageSource &&

@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:all_image_cache/all_image_cache.dart';
+import 'package:all_observer/all_observer.dart';
 import 'package:flutter/material.dart';
+
+import 'controllers/cache_example_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -48,32 +51,34 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
   static const _networkUrl =
       'https://picsum.photos/seed/all_image_cache/640/360';
 
-  String _status = 'Tap direct load to read bytes through the cache manager.';
+  late CacheExampleController _controller;
 
   ImageCacheManager get _manager => widget.manager ?? AllImageCache.instance;
 
-  Future<void> _loadDirectly() async {
-    final bytes = await _manager.getBytes(
-      BytesImageSource(_samplePng, uniqueKey: 'example://direct-load'),
+  @override
+  void initState() {
+    super.initState();
+    _controller = CacheExampleController(
+      manager: _manager,
+      directLoadBytes: _samplePng,
     );
-    final stats = await _manager.stats();
-
-    if (!mounted) return;
-    setState(() {
-      _status =
-          'Loaded ${bytes.length} bytes. Disk cache: ${stats.entryCount} entries, ${stats.totalSizeBytes} bytes.';
-    });
   }
 
-  Future<void> _clearCache() async {
-    await _manager.clear();
-    final stats = await _manager.stats();
+  @override
+  void didUpdateWidget(covariant ExampleHomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.manager, widget.manager)) return;
+    _controller.dispose();
+    _controller = CacheExampleController(
+      manager: _manager,
+      directLoadBytes: _samplePng,
+    );
+  }
 
-    if (!mounted) return;
-    setState(() {
-      _status =
-          'Cache cleared. Disk cache: ${stats.entryCount} entries, ${stats.totalSizeBytes} bytes.';
-    });
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
@@ -133,7 +138,7 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
                 borderRadius: BorderRadius.circular(8),
                 image: DecorationImage(
                   image: CachedImageProvider(
-                    const NetworkImageSource(_networkUrl),
+                    NetworkImageSource(_networkUrl),
                     manager: _manager,
                   ),
                   fit: BoxFit.cover,
@@ -146,7 +151,12 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(_status),
+                Observer(
+                  () => Text(
+                    _controller.status.value,
+                    key: const ValueKey('cache-status'),
+                  ),
+                ),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 12,
@@ -154,12 +164,12 @@ class _ExampleHomePageState extends State<ExampleHomePage> {
                   children: [
                     FilledButton(
                       key: const ValueKey('direct-load-button'),
-                      onPressed: _loadDirectly,
+                      onPressed: _controller.loadDirectly,
                       child: const Text('Direct load'),
                     ),
                     OutlinedButton(
                       key: const ValueKey('clear-cache-button'),
-                      onPressed: _clearCache,
+                      onPressed: _controller.clearCache,
                       child: const Text('Clear cache'),
                     ),
                   ],

@@ -173,8 +173,8 @@ void main() {
   testWidgets('visual state keys include the current raster source', (
     tester,
   ) async {
-    const sourceA = NetworkImageSource('https://api.example.com/avatar/a.png');
-    const sourceB = NetworkImageSource('https://api.example.com/avatar/b.png');
+    final sourceA = NetworkImageSource('https://api.example.com/avatar/a.png');
+    final sourceB = NetworkImageSource('https://api.example.com/avatar/b.png');
     final fetcher = _PerSourceControlledFetcher();
     final manager = _networkManager(fetcher);
 
@@ -205,9 +205,7 @@ void main() {
     );
 
     expect(
-      find.byKey(
-        const ValueKey<(String, ImageSource)>(('placeholder', sourceB)),
-      ),
+      find.byKey(ValueKey<(String, ImageSource)>(('placeholder', sourceB))),
       findsOneWidget,
     );
     expect(find.byKey(sourceAKey), findsNothing);
@@ -215,7 +213,7 @@ void main() {
     fetcher.complete(sourceB, _onePixelPng);
     await _waitForNativeDecode(tester);
     expect(
-      find.byKey(const ValueKey<(String, ImageSource)>(('image', sourceB))),
+      find.byKey(ValueKey<(String, ImageSource)>(('image', sourceB))),
       findsOneWidget,
     );
   });
@@ -289,7 +287,7 @@ void main() {
   test(
     'providers with different managers are different Flutter cache keys',
     () {
-      const source = NetworkImageSource('https://api.example.com/avatar.png');
+      final source = NetworkImageSource('https://api.example.com/avatar.png');
       final managerA = _networkManager(_StaticFetcher(_onePixelPng));
       final managerB = _networkManager(_StaticFetcher(_onePixelPng));
 

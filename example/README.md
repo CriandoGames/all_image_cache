@@ -7,7 +7,9 @@ Example Flutter app showing the main package usage patterns:
 - render network images with `CachedImage.network`;
 - render SVG bytes with `CachedSvgImage.memory`;
 - use `CachedImageProvider` where an `ImageProvider` is required;
-- call `AllImageCache.instance.getBytes()` directly and read cache stats.
+- call `AllImageCache.instance.getBytes()` directly and read cache stats;
+- update the direct API status reactively with `all_observer`, using a
+  lifecycle-managed controller and a granular `Observer`.
 
 Run it from this folder:
 
@@ -20,4 +22,5 @@ Run the example tests:
 
 ```sh
 flutter test
+dart run custom_lint
 ```
