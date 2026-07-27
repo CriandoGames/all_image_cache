@@ -5,7 +5,7 @@
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![137 tests](https://img.shields.io/badge/tests-137-brightgreen)
+![145 tests](https://img.shields.io/badge/tests-145-brightgreen)
 
 Production-ready image caching for Flutter: memory + disk cache, network/file/bytes sources, SVG support, optional compression, stale fallback, negative caching, and widgets that are easy to test.
 
@@ -61,7 +61,7 @@ flutter pub add all_image_cache
 
 ```yaml
 dependencies:
-  all_image_cache: ^0.0.8
+  all_image_cache: ^0.0.9
 ```
 
 ```dart
@@ -574,10 +574,12 @@ await AllImageCache.init(
 
 Expired entries are still refreshed when possible. If refresh fails and stale bytes exist, the engine can return the stale bytes instead of breaking the UI.
 
-When Flutter or `flutter_svg` reports an actual decode failure, only that
-source's invalid L1/L2 bytes are evicted. The package does not clear Flutter's
-global image cache and does not retry automatically, preventing retry loops; a
-later rebuild may fetch corrected content.
+When Flutter or `flutter_svg` reports an actual decode failure, the failed
+bytes are evicted only if they are still the current L1/L2 content. A stale
+decode failure cannot remove bytes written later by `putSourceBytes` or
+`refresh`. The package does not clear Flutter's global image cache and does not
+retry automatically, preventing retry loops; a later rebuild may fetch
+corrected content.
 
 ## Testing
 
@@ -592,7 +594,7 @@ final manager = ImageCacheManager(
 );
 ```
 
-The package has 137 tests covering memory/disk hits, authoritative writes,
+The package has 145 tests covering memory/disk hits, authoritative writes,
 concurrency, stale fallback, negative cache, raster/SVG decode recovery,
 headers, cleanup, compression, storage consistency, and the example app.
 

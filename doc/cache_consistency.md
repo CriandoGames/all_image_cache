@@ -37,6 +37,9 @@ The most recent invalidation wins over work that started before it:
   provider token, so the next provider resolution cannot reuse frame A.
 - `putBytes(A) + refresh(A)` follows the same generation ordering: the most
   recently started authoritative mutation wins.
+- a decode failure for bytes A followed by `putSourceBytes(B)` or
+  `refresh(B)` conditionally compares the failed content with L1/L2, so it
+  cannot evict B.
 - `get(A) + clear()` lets the original caller finish, but leaves L1/L2 empty.
 - concurrent refreshes coalesce after their invalidations when they reach the
   same current generation.
@@ -62,10 +65,16 @@ cannot mutate cached content, while cache hits avoid copying an entire image.
 
 ## Decode failure recovery
 
-Raster and SVG widgets evict only the affected source after the rendering
-pipeline confirms an actual decode failure. They do not clear Flutter's global
-`ImageCache` and do not automatically retry. A later rebuild can fetch
-corrected bytes without creating a request loop.
+Raster and SVG widgets pass the exact failed bytes to a conditional eviction
+serialized with mutations for that source. The manager removes the entry only
+when every present L1/L2 copy still matches those failed bytes. A newer
+`putSourceBytes` or `refresh` therefore removes the stale failure's authority,
+while current corrupted content is still evicted. The comparison runs only on
+decode failure and adds no persistent records, timers, or listeners.
+
+The widgets do not clear Flutter's global `ImageCache` and do not automatically
+retry. A later rebuild can fetch corrected bytes without creating a request
+loop.
 
 ## Persistent consistency
 

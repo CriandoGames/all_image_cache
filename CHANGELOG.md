@@ -1,3 +1,17 @@
+## 0.0.9
+
+### Added
+
+* Added deterministic raster, provider, widget, SVG, multi-generation, and
+  multi-source stress regressions for stale decode failures.
+
+### Fixed
+
+* Prevented an older raster or SVG decode failure from evicting newer bytes
+  written by `putSourceBytes` or `refresh`.
+* Kept current corrupted content recoverable through content-aware conditional
+  eviction, so a later request still refetches without an automatic retry loop.
+
 ## 0.0.8
 
 ### Added

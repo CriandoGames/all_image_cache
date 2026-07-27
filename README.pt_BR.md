@@ -5,7 +5,7 @@ Portugues | [English](https://github.com/CriandoGames/all_image_cache/blob/main/
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![137 testes](https://img.shields.io/badge/tests-137-brightgreen)
+![145 testes](https://img.shields.io/badge/tests-145-brightgreen)
 
 Cache de imagens para Flutter com L1 em memoria, L2 persistente, fontes de rede/arquivo/bytes, suporte SVG, compressao opcional, fallback stale, cache negativo e widgets prontos para producao.
 
@@ -18,7 +18,7 @@ flutter pub add all_image_cache
 ```
 ```yaml
 dependencies:
-  all_image_cache: ^0.0.8
+  all_image_cache: ^0.0.9
 ```
 
 ```dart
@@ -435,15 +435,17 @@ Cada insercao bem-sucedida faz uma unica copia defensiva dos bytes. Os hits
 retornam views imutaveis desse buffer, evitando mutacao externa e novas copias
 de varios megabytes a cada leitura.
 
-Se Flutter ou `flutter_svg` confirmar uma falha real de decode, somente os
-bytes L1/L2 daquela source sao removidos. O pacote nao limpa o `ImageCache`
-global e nao repete a requisicao automaticamente; um rebuild posterior pode
-buscar o conteudo corrigido sem criar loop de retry.
+Se Flutter ou `flutter_svg` confirmar uma falha real de decode, os bytes que
+falharam so sao removidos se ainda forem o conteudo atual de L1/L2. Uma falha
+antiga nao apaga bytes gravados depois por `putSourceBytes` ou `refresh`. O
+pacote nao limpa o `ImageCache` global e nao repete a requisicao
+automaticamente; um rebuild posterior pode buscar o conteudo corrigido sem
+criar loop de retry.
 
 ## Web e testes
 
 O exemplo inclui o target web e e validado com dart2js e o dry run de Wasm. A
-suite do pacote possui 137 testes.
+suite do pacote possui 145 testes.
 
 ```sh
 flutter test
