@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../config/all_image_cache.dart';
 import '../domain/domain.dart';
 import '../engine/image_cache_manager.dart';
+import 'ready_image_cross_fade.dart';
 
 /// Builds the placeholder displayed while bytes are loading.
 ///
@@ -51,7 +52,9 @@ class CachedImage extends StatefulWidget {
     this.errorBuilder,
     this.imageBuilder,
     this.fadeInDuration = const Duration(milliseconds: 300),
+    this.fadeOutDuration,
     this.fadeInCurve = Curves.easeIn,
+    this.fadeOutCurve = Curves.linear,
   });
 
   CachedImage.network(
@@ -70,7 +73,9 @@ class CachedImage extends StatefulWidget {
     this.errorBuilder,
     this.imageBuilder,
     this.fadeInDuration = const Duration(milliseconds: 300),
+    this.fadeOutDuration,
     this.fadeInCurve = Curves.easeIn,
+    this.fadeOutCurve = Curves.linear,
   }) : source = NetworkImageSource(url, headers: headers);
 
   CachedImage.file(
@@ -88,7 +93,9 @@ class CachedImage extends StatefulWidget {
     this.errorBuilder,
     this.imageBuilder,
     this.fadeInDuration = const Duration(milliseconds: 300),
+    this.fadeOutDuration,
     this.fadeInCurve = Curves.easeIn,
+    this.fadeOutCurve = Curves.linear,
   }) : source = FileImageSource(path);
 
   CachedImage.memory(
@@ -107,7 +114,9 @@ class CachedImage extends StatefulWidget {
     this.errorBuilder,
     this.imageBuilder,
     this.fadeInDuration = const Duration(milliseconds: 300),
+    this.fadeOutDuration,
     this.fadeInCurve = Curves.easeIn,
+    this.fadeOutCurve = Curves.linear,
   }) : source = BytesImageSource(bytes, uniqueKey: uniqueKey);
 
   final ImageSource source;
@@ -135,7 +144,14 @@ class CachedImage extends StatefulWidget {
   /// Duração do crossfade entre placeholder e imagem carregada.
   /// `Duration.zero` desliga a transição — a imagem só "aparece seca".
   final Duration fadeInDuration;
+
+  /// Duration of the placeholder fade-out.
+  ///
+  /// When omitted, [fadeInDuration] is used for backwards compatibility.
+  final Duration? fadeOutDuration;
+
   final Curve fadeInCurve;
+  final Curve fadeOutCurve;
 
   @override
   State<CachedImage> createState() => _CachedImageState();
@@ -169,28 +185,13 @@ class _CachedImageState extends State<CachedImage> {
   Widget build(BuildContext context) {
     return FutureBuilder<Uint8List>(
       future: _future,
-      builder: (context, snapshot) {
-        final child = _childFor(context, snapshot);
-
-        if (widget.fadeInDuration == Duration.zero) return child;
-
-        return AnimatedSwitcher(
-          duration: widget.fadeInDuration,
-          switchInCurve: widget.fadeInCurve,
-          child: child,
-        );
-      },
+      builder: _childFor,
     );
   }
 
   Widget _childFor(BuildContext context, AsyncSnapshot<Uint8List> snapshot) {
     if (snapshot.hasError) {
-      return KeyedSubtree(
-        key: const ValueKey('all_image_cache_error'),
-        child:
-            widget.errorBuilder?.call(context, snapshot.error!) ??
-            SizedBox(width: widget.width, height: widget.height),
-      );
+      return _error(context, snapshot.error!);
     }
 
     if (snapshot.connectionState == ConnectionState.done && snapshot.hasData) {
@@ -200,30 +201,64 @@ class _CachedImageState extends State<CachedImage> {
         widget.cacheHeight,
         provider,
       );
-      return KeyedSubtree(
-        key: const ValueKey('all_image_cache_image'),
-        child:
-            widget.imageBuilder?.call(context, effectiveProvider) ??
-            Image(
-              image: effectiveProvider,
-              width: widget.width,
-              height: widget.height,
-              fit: widget.fit,
-              alignment: widget.alignment,
-              errorBuilder: widget.errorBuilder == null
-                  ? null
-                  : (context, error, stackTrace) {
-                      return widget.errorBuilder!(context, error);
-                    },
-            ),
+      return Image(
+        image: effectiveProvider,
+        width: widget.width,
+        height: widget.height,
+        fit: widget.fit,
+        alignment: widget.alignment,
+        frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+          if (frame == null) return _placeholder(context);
+
+          final image = KeyedSubtree(
+            key: ValueKey<(String, ImageSource)>(('image', widget.source)),
+            child:
+                widget.imageBuilder?.call(context, effectiveProvider) ?? child,
+          );
+          return _crossFadeFromPlaceholder(context, image);
+        },
+        errorBuilder: widget.errorBuilder == null
+            ? null
+            : (context, error, stackTrace) => _error(context, error),
       );
     }
 
+    return _placeholder(context);
+  }
+
+  Widget _placeholder(BuildContext context) {
     return KeyedSubtree(
-      key: const ValueKey('all_image_cache_placeholder'),
+      key: ValueKey<(String, ImageSource)>(('placeholder', widget.source)),
       child:
           widget.placeholderBuilder?.call(context) ??
           SizedBox(width: widget.width, height: widget.height),
+    );
+  }
+
+  Widget _error(BuildContext context, Object error) {
+    return KeyedSubtree(
+      key: ValueKey<(String, ImageSource)>(('error', widget.source)),
+      child:
+          widget.errorBuilder?.call(context, error) ??
+          SizedBox(width: widget.width, height: widget.height),
+    );
+  }
+
+  Widget _crossFadeFromPlaceholder(BuildContext context, Widget image) {
+    final fadeOutDuration = widget.fadeOutDuration ?? widget.fadeInDuration;
+    if (widget.fadeInDuration == Duration.zero &&
+        fadeOutDuration == Duration.zero) {
+      return image;
+    }
+
+    return ReadyImageCrossFade(
+      key: ValueKey<(String, ImageSource)>(('crossfade', widget.source)),
+      image: image,
+      placeholder: _placeholder(context),
+      fadeInDuration: widget.fadeInDuration,
+      fadeOutDuration: fadeOutDuration,
+      fadeInCurve: widget.fadeInCurve,
+      fadeOutCurve: widget.fadeOutCurve,
     );
   }
 }

@@ -17,6 +17,10 @@ import '../engine/image_cache_manager.dart';
 /// `ImageProvider` de verdade (ex: `DecorationImage`, `Image(image: ...)`)
 /// em vez do widget [CachedImage] pronto.
 ///
+/// An [ImageProvider] only supplies decoded frames. It cannot own placeholder,
+/// fade, or crossfade UI. Use [CachedImage.imageBuilder] when an animated
+/// `Container`, `ClipRRect`, `CircleAvatar`, or similar composition is needed.
+///
 /// Se [manager] não for informado, usa [AllImageCache.instance] (é
 /// preciso ter chamado `AllImageCache.init()` antes).
 class CachedImageProvider extends ImageProvider<CachedImageProvider> {
@@ -79,10 +83,16 @@ class CachedImageProvider extends ImageProvider<CachedImageProvider> {
       other is CachedImageProvider &&
       other.source == source &&
       other.ttl == ttl &&
-      other.scale == scale;
+      other.scale == scale &&
+      identical(other.manager, manager);
 
   @override
-  int get hashCode => Object.hash(source, ttl, scale);
+  int get hashCode => Object.hash(
+    source,
+    ttl,
+    scale,
+    manager == null ? null : identityHashCode(manager),
+  );
 
   @override
   String toString() =>

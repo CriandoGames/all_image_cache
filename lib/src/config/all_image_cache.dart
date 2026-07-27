@@ -144,7 +144,7 @@ class AllImageCache {
       l1: l1,
       l2: l2,
       fetchers: fetchers,
-      keyGenerator: keyGenerator ?? AllValidationsKeyGenerator(),
+      keyGenerator: keyGenerator ?? Sha256CacheKeyGenerator(),
       compressor:
           compressor ??
           (enableCompression

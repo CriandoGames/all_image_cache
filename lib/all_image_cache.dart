@@ -39,9 +39,9 @@
 /// Built-in implementations:
 /// - [TtlCleanupStrategy] (default), [LruCleanupStrategy],
 ///   [NoCleanupStrategy].
-/// - [ValidationKeyGenerator] (local deterministic hash),
-///   [AllValidationsKeyGenerator] (default for [AllImageCache.init], backed by
-///   `all_validations_br`).
+/// - [Sha256CacheKeyGenerator] (default for [AllImageCache.init], versioned
+///   SHA-256), [AllValidationsKeyGenerator] (backwards-compatible class name),
+///   and [ValidationKeyGenerator] (injectable local deterministic hash).
 /// - [NoopImageCompressor] (default), [NoopCacheLogger] (default).
 ///
 /// Engine:

@@ -7,6 +7,7 @@ import '../config/all_image_cache.dart';
 import '../domain/domain.dart';
 import '../engine/image_cache_manager.dart';
 import 'cached_image.dart';
+import 'ready_image_cross_fade.dart';
 
 /// Builds a custom widget from cached SVG bytes.
 ///
@@ -37,7 +38,9 @@ class CachedSvgImage extends StatefulWidget {
     this.errorBuilder,
     this.svgBuilder,
     this.fadeInDuration = const Duration(milliseconds: 300),
+    this.fadeOutDuration,
     this.fadeInCurve = Curves.easeIn,
+    this.fadeOutCurve = Curves.linear,
   });
 
   CachedSvgImage.network(
@@ -54,7 +57,9 @@ class CachedSvgImage extends StatefulWidget {
     this.errorBuilder,
     this.svgBuilder,
     this.fadeInDuration = const Duration(milliseconds: 300),
+    this.fadeOutDuration,
     this.fadeInCurve = Curves.easeIn,
+    this.fadeOutCurve = Curves.linear,
   }) : source = NetworkImageSource(url, headers: headers);
 
   CachedSvgImage.file(
@@ -70,7 +75,9 @@ class CachedSvgImage extends StatefulWidget {
     this.errorBuilder,
     this.svgBuilder,
     this.fadeInDuration = const Duration(milliseconds: 300),
+    this.fadeOutDuration,
     this.fadeInCurve = Curves.easeIn,
+    this.fadeOutCurve = Curves.linear,
   }) : source = FileImageSource(path);
 
   CachedSvgImage.memory(
@@ -87,7 +94,9 @@ class CachedSvgImage extends StatefulWidget {
     this.errorBuilder,
     this.svgBuilder,
     this.fadeInDuration = const Duration(milliseconds: 300),
+    this.fadeOutDuration,
     this.fadeInCurve = Curves.easeIn,
+    this.fadeOutCurve = Curves.linear,
   }) : source = BytesImageSource(bytes, uniqueKey: uniqueKey);
 
   final ImageSource source;
@@ -111,7 +120,9 @@ class CachedSvgImage extends StatefulWidget {
   final CachedSvgBuilder? svgBuilder;
 
   final Duration fadeInDuration;
+  final Duration? fadeOutDuration;
   final Curve fadeInCurve;
+  final Curve fadeOutCurve;
 
   @override
   State<CachedSvgImage> createState() => _CachedSvgImageState();
@@ -145,57 +156,85 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
   Widget build(BuildContext context) {
     return FutureBuilder<Uint8List>(
       future: _future,
-      builder: (context, snapshot) {
-        final child = _childFor(context, snapshot);
-
-        if (widget.fadeInDuration == Duration.zero) return child;
-
-        return AnimatedSwitcher(
-          duration: widget.fadeInDuration,
-          switchInCurve: widget.fadeInCurve,
-          child: child,
-        );
-      },
+      builder: _childFor,
     );
   }
 
   Widget _childFor(BuildContext context, AsyncSnapshot<Uint8List> snapshot) {
     if (snapshot.hasError) {
-      return KeyedSubtree(
-        key: const ValueKey('all_image_cache_svg_error'),
-        child:
-            widget.errorBuilder?.call(context, snapshot.error!) ??
-            SizedBox(width: widget.width, height: widget.height),
-      );
+      return _error(context, snapshot.error!);
     }
 
     if (snapshot.connectionState == ConnectionState.done && snapshot.hasData) {
       final bytes = snapshot.data!;
-      return KeyedSubtree(
-        key: const ValueKey('all_image_cache_svg'),
-        child:
-            widget.svgBuilder?.call(context, bytes) ??
-            SvgPicture.memory(
-              bytes,
-              width: widget.width,
-              height: widget.height,
-              fit: widget.fit,
-              alignment: widget.alignment,
-              placeholderBuilder: widget.placeholderBuilder,
-              errorBuilder: widget.errorBuilder == null
-                  ? null
-                  : (context, error, stackTrace) {
-                      return widget.errorBuilder!(context, error);
-                    },
-            ),
+      final customBuilder = widget.svgBuilder;
+      if (customBuilder != null) {
+        final customSvg = KeyedSubtree(
+          key: ValueKey<(String, ImageSource)>(('svg', widget.source)),
+          child: customBuilder(context, bytes),
+        );
+        return _crossFadeFromPlaceholder(context, customSvg);
+      }
+
+      return SvgPicture.memory(
+        bytes,
+        width: widget.width,
+        height: widget.height,
+        fit: widget.fit,
+        alignment: widget.alignment,
+        placeholderBuilder: (_) => _placeholder(context),
+        imageBuilder: (context, child) {
+          final svg = KeyedSubtree(
+            key: ValueKey<(String, ImageSource)>(('svg', widget.source)),
+            child: child,
+          );
+          return _crossFadeFromPlaceholder(context, svg);
+        },
+        errorBuilder: widget.errorBuilder == null
+            ? null
+            : (context, error, stackTrace) => _error(context, error),
       );
     }
 
+    return _placeholder(context);
+  }
+
+  Widget _placeholder(BuildContext context) {
     return KeyedSubtree(
-      key: const ValueKey('all_image_cache_svg_placeholder'),
+      key: ValueKey<(String, ImageSource)>((
+        'svg-placeholder',
+        widget.source,
+      )),
       child:
           widget.placeholderBuilder?.call(context) ??
           SizedBox(width: widget.width, height: widget.height),
+    );
+  }
+
+  Widget _error(BuildContext context, Object error) {
+    return KeyedSubtree(
+      key: ValueKey<(String, ImageSource)>(('svg-error', widget.source)),
+      child:
+          widget.errorBuilder?.call(context, error) ??
+          SizedBox(width: widget.width, height: widget.height),
+    );
+  }
+
+  Widget _crossFadeFromPlaceholder(BuildContext context, Widget svg) {
+    final fadeOutDuration = widget.fadeOutDuration ?? widget.fadeInDuration;
+    if (widget.fadeInDuration == Duration.zero &&
+        fadeOutDuration == Duration.zero) {
+      return svg;
+    }
+
+    return ReadyImageCrossFade(
+      key: ValueKey<(String, ImageSource)>(('svg-crossfade', widget.source)),
+      image: svg,
+      placeholder: _placeholder(context),
+      fadeInDuration: widget.fadeInDuration,
+      fadeOutDuration: fadeOutDuration,
+      fadeInCurve: widget.fadeInCurve,
+      fadeOutCurve: widget.fadeOutCurve,
     );
   }
 }
