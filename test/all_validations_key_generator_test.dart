@@ -28,17 +28,17 @@ void main() {
       },
     );
 
-    test('a chave é um UUID (formato com hífens, 36 caracteres)', () {
+    test('a chave usa namespace v2 e digest SHA-256 completo', () {
       final gen = AllValidationsKeyGenerator();
       const source = NetworkImageSource('https://x.com/a.png');
       final key = gen.generate(source);
 
-      expect(key.length, 36);
+      expect(key.length, 67);
       expect(
         key,
         matches(
           RegExp(
-            r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+            r'^v2_[0-9a-f]{64}$',
           ),
         ),
       );

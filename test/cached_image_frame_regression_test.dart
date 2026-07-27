@@ -99,6 +99,73 @@ void main() {
     },
   );
 
+  testWidgets(
+    'imageBuilder Container is revealed only after its provider first frame',
+    (tester) async {
+      const placeholderKey = ValueKey('container-placeholder');
+      const containerKey = ValueKey('decorated-container');
+      final fetchCompleter = Completer<Uint8List>();
+      final codecGate = Completer<void>();
+      _binding.codecGate = codecGate;
+      final manager = _networkManager(_ControlledFetcher(fetchCompleter.future));
+      var imageBuilderCalls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CachedImage.network(
+            'https://api.example.com/avatar/container.png',
+            manager: manager,
+            fadeInDuration: const Duration(milliseconds: 200),
+            fadeOutDuration: const Duration(milliseconds: 450),
+            fadeInCurve: Curves.easeIn,
+            fadeOutCurve: Curves.easeOut,
+            placeholderBuilder: (_) =>
+                const SizedBox(key: placeholderKey),
+            imageBuilder: (context, provider) {
+              imageBuilderCalls++;
+              return Container(
+                key: containerKey,
+                decoration: BoxDecoration(
+                  image: DecorationImage(image: provider),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      fetchCompleter.complete(_onePixelPng);
+      await _pumpUntil(tester, () => find.byType(Image).evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(imageBuilderCalls, 0);
+      expect(find.byKey(placeholderKey), findsOneWidget);
+      expect(find.byKey(containerKey), findsNothing);
+
+      codecGate.complete();
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await _pumpUntil(tester, () => find.byKey(containerKey).evaluate().isNotEmpty);
+
+      expect(imageBuilderCalls, greaterThan(0));
+      expect(find.byKey(placeholderKey), findsOneWidget);
+      expect(find.byKey(containerKey), findsOneWidget);
+
+      final fades = tester
+          .widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity))
+          .toList();
+      expect(fades, hasLength(2));
+      expect(
+        fades.map((fade) => fade.duration),
+        containsAll(const [
+          Duration(milliseconds: 200),
+          Duration(milliseconds: 450),
+        ]),
+      );
+    },
+  );
+
   testWidgets('visual state keys include the current raster source', (
     tester,
   ) async {

@@ -53,7 +53,10 @@ void main() {
       // Primeiro frame: ainda é o placeholder (future não resolveu).
       expect(find.byKey(key), findsOneWidget);
 
-      await tester.pumpAndSettle();
+      await _waitFor(
+        tester,
+        () => find.byKey(key).evaluate().isEmpty,
+      );
 
       // Depois de resolver: a imagem está lá, o placeholder sumiu.
       expect(find.byKey(key), findsNothing);
@@ -106,10 +109,11 @@ void main() {
       expect(find.text('decode falhou'), findsOneWidget);
     });
 
-    testWidgets('com fadeInDuration > zero, usa AnimatedSwitcher', (
+    testWidgets('com fade aguarda frame e monta crossfade implicito', (
       tester,
     ) async {
       final manager = _bytesOnlyManager();
+      const placeholderKey = ValueKey('fade-placeholder');
 
       await tester.pumpWidget(
         MaterialApp(
@@ -118,14 +122,28 @@ void main() {
             uniqueKey: 'k2',
             manager: manager,
             fadeInDuration: const Duration(milliseconds: 200),
+            placeholderBuilder: (_) =>
+                const SizedBox(key: placeholderKey),
           ),
         ),
       );
 
-      expect(find.byType(AnimatedSwitcher), findsOneWidget);
+      expect(find.byKey(placeholderKey), findsOneWidget);
+      expect(find.byType(AnimatedOpacity), findsNothing);
 
-      await tester.pumpAndSettle();
-      expect(find.byType(Image), findsOneWidget);
+      await _waitFor(
+        tester,
+        () => find.byType(AnimatedOpacity).evaluate().length == 2,
+      );
+
+      expect(find.byKey(placeholderKey), findsOneWidget);
+      final fades = tester.widgetList<AnimatedOpacity>(
+        find.byType(AnimatedOpacity),
+      );
+      expect(
+        fades.map((fade) => fade.duration),
+        everyElement(const Duration(milliseconds: 200)),
+      );
     });
 
     testWidgets(
@@ -257,4 +275,17 @@ void main() {
       expect(find.text('provider decode falhou'), findsOneWidget);
     });
   });
+}
+
+Future<void> _waitFor(
+  WidgetTester tester,
+  bool Function() condition,
+) async {
+  for (var attempt = 0; attempt < 20 && !condition(); attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump();
+  }
+  expect(condition(), isTrue);
 }
