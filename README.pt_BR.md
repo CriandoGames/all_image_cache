@@ -5,7 +5,7 @@ Portugues | [English](https://github.com/CriandoGames/all_image_cache/blob/main/
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![81 testes](https://img.shields.io/badge/tests-81-brightgreen)
+![99 testes](https://img.shields.io/badge/tests-81-brightgreen)
 
 Cache de imagens para Flutter com L1 em memoria, L2 persistente, fontes de rede/arquivo/bytes, suporte SVG, compressao opcional, fallback stale, cache negativo e widgets prontos para producao.
 
