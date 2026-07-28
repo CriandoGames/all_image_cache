@@ -12,8 +12,8 @@ class NativeNetworkFetcher implements ImageFetcher {
     http.Client? client,
     this.timeout,
     this.maxDownloadBytes,
-  }) : assert(maxDownloadBytes == null || maxDownloadBytes >= 0),
-       _client = client ?? http.Client();
+  })  : assert(maxDownloadBytes == null || maxDownloadBytes >= 0),
+        _client = client ?? http.Client();
 
   final http.Client _client;
   final Duration? timeout;
@@ -85,9 +85,8 @@ class NativeNetworkFetcher implements ImageFetcher {
     var received = 0;
 
     try {
-      final stream = timeout == null
-          ? response.stream
-          : response.stream.timeout(timeout!);
+      final stream =
+          timeout == null ? response.stream : response.stream.timeout(timeout!);
       await for (final chunk in stream) {
         received += chunk.length;
         if (maxBytes != null && received > maxBytes) {

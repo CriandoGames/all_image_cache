@@ -257,16 +257,61 @@ void main() {
       expect((await store.read('key'))!.bytes, [1, 1, 1]);
     });
 
+    test(
+      'crash after blob install invalidates same-size blob and old metadata',
+      () async {
+        final metadata = InMemoryBoxPort<Map<String, dynamic>>();
+        final bytesStorage = FileBytesStorage(directory.path);
+        final store = AllBoxImageCacheStore(
+          metadata: metadata,
+          bytesStorage: bytesStorage,
+        );
+        final bytesA = Uint8List.fromList(List<int>.filled(100, 1));
+        final bytesB = Uint8List.fromList(List<int>.filled(100, 2));
+        await store.write('key', bytesA);
+
+        final interruptedWrite = await bytesStorage.beginWrite('key', bytesB);
+        await interruptedWrite.install();
+        // Simulate process termination: metadata.put(), commit(), and rollback()
+        // are deliberately never called.
+
+        final restartedStore = AllBoxImageCacheStore(
+          metadata: metadata,
+          bytesStorage: FileBytesStorage(directory.path),
+        );
+
+        expect(await restartedStore.read('key'), isNull);
+        expect(await metadata.get('key'), isNull);
+        expect(await directory.list().toList(), isEmpty);
+      },
+    );
+
+    test('crash during first blob install is invalidated on startup', () async {
+      final bytesStorage = FileBytesStorage(directory.path);
+      final interruptedWrite = await bytesStorage.beginWrite(
+        'new-key',
+        Uint8List.fromList(List<int>.filled(100, 3)),
+      );
+      await interruptedWrite.install();
+      // No previous target means there is no backup to reveal the incomplete
+      // transaction. Recovery must rely on the durable transaction marker.
+
+      final restarted = FileBytesStorage(directory.path);
+      await restarted.recover();
+
+      expect(await restarted.read('new-key'), isNull);
+      expect(await directory.list().toList(), isEmpty);
+    });
+
     test('startup recovery restores backup and removes orphan tmp', () async {
       final storage = FileBytesStorage(directory.path);
       await storage.write('key', Uint8List.fromList([4, 4, 4]));
-      final target =
-          (await directory
-                  .list()
-                  .where((entity) => entity is File)
-                  .cast<File>()
-                  .single)
-              .absolute;
+      final target = (await directory
+              .list()
+              .where((entity) => entity is File)
+              .cast<File>()
+              .single)
+          .absolute;
       final backup = File('${target.path}.bak-crash');
       await target.rename(backup.path);
       final temporary = File('${target.path}.tmp-crash');
@@ -542,7 +587,7 @@ class _FailingDelegatingBoxPort implements BoxPort<Map<String, dynamic>> {
 
 class _RecordingAllBoxStorage implements AllBoxStorage {
   _RecordingAllBoxStorage({Map<String, dynamic>? initial})
-    : persisted = Map<String, dynamic>.from(initial ?? const {});
+      : persisted = Map<String, dynamic>.from(initial ?? const {});
 
   Map<String, dynamic> persisted;
   int saveCalls = 0;

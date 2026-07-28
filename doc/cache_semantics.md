@@ -130,13 +130,21 @@ fetched.
 Blob writes use:
 
 ```text
-unique tmp -> write + flush -> preserve previous target as backup
--> rename tmp to target -> persist metadata -> remove backup
+unique tmp -> write + flush -> create + flush transaction marker
+-> preserve previous target as backup -> rename tmp to target
+-> persist metadata -> remove transaction marker (commit point)
+-> remove backup
 ```
 
 If metadata persistence fails during overwrite, the previous blob is restored.
-At startup, orphan temporary files are ignored/removed and a backup is restored
-when the target is missing.
+If the process terminates before the transaction marker is removed, startup
+recovery invalidates the target and all transaction artifacts. This is an
+intentional cold-miss policy: recovery never combines bytes from an ambiguous
+generation with either old or new metadata, even when both blobs have the same
+size. Metadata left behind is removed by the normal missing-blob self-heal.
+
+Orphan temporary files are removed. A markerless backup from the legacy layout
+is restored when its target is missing.
 
 Metadata records have an explicit schema version. Unknown or malformed records,
 missing blobs, and size mismatches are removed and treated as cold misses.

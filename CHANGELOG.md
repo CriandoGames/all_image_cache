@@ -7,13 +7,19 @@
 * Added idempotent manager/config disposal and safe sequential reinitialization.
 * Added versioned physical blob namespaces per `all_box` container.
 * Added staged blob writes with flushed temporary files, recovery backups,
-  rollback after metadata failure, and startup orphan recovery.
+  rollback after metadata failure, durable transaction markers, and startup
+  invalidation of blob/metadata generations interrupted before commit.
 * Added explicit metadata schema versioning and self-healing malformed records.
 * Added deterministic state-machine fuzz coverage (seed `12345`, 5,000
   operations), 100-identity authenticated isolation stress, `all_box`
   persistence failure tests, clear-barrier tests, and multi-container
   regressions.
 * Added `doc/cache_semantics.md` as the formal cache contract.
+* Added the explicit 1.x public API stability and exception contract.
+* Added `ImageCacheManager.l2Stats()` to make the reported cache layer
+  unambiguous.
+* Added CI gates for the minimum supported Flutter with downgraded dependencies
+  and for the current stable Flutter release.
 
 ### Changed
 
@@ -24,6 +30,17 @@
   401/403 and no longer masks compression/storage/programming errors.
 * `AllImageCache.init()` now validates container names by default and disposes
   the previous manager before reinitialization.
+* Moved provider-token and conditional decode-eviction operations to an
+  internal extension excluded from the public barrel, and marked singleton
+  overrides as testing-only.
+* Deprecated ambiguous `ImageCacheManager.stats()` in favor of `l2Stats()`;
+  the alias remains available throughout 1.x.
+* Lowered the package floor to Dart 3.3.0 / Flutter 3.19.0 and widened direct
+  dependency compatibility to the oldest APIs exercised by the package. The
+  example development tooling declares its separate Dart 3.10.0 / Flutter
+  3.38.0 requirement.
+* Tightened the test-only `platform` lower bound to 3.1.0 so minimum-dependency
+  validation cannot select the incompatible 3.0.0 release.
 
 ## 0.0.9
 

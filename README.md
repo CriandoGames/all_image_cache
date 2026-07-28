@@ -5,7 +5,7 @@
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![164 tests](https://img.shields.io/badge/tests-164-brightgreen)
+![168 tests](https://img.shields.io/badge/tests-168-brightgreen)
 
 Production-ready image caching for Flutter: memory + disk cache, network/file/bytes sources, SVG support, optional compression, stale fallback, negative caching, and widgets that are easy to test.
 
@@ -14,6 +14,7 @@ Production-ready image caching for Flutter: memory + disk cache, network/file/by
 ## Table of contents
 
 - [Features](#features)
+- [Requirements](#requirements)
 - [Installing](#installing)
 - [Quick start](#quick-start)
 - [Step-by-step usage](#step-by-step-usage)
@@ -53,6 +54,20 @@ Production-ready image caching for Flutter: memory + disk cache, network/file/by
 - Hardened persistence - logical keys become SHA-256 filenames and inconsistent
   byte/metadata pairs self-clean.
 - Testable by design - the engine depends on contracts, so tests can inject fakes without real network or disk.
+
+## Requirements
+
+The package supports Dart 3.3.0+ and Flutter 3.19.0+. This is the lowest real
+installable stable pair supported by `all_box 1.0.0`; the remaining direct
+dependencies deliberately allow their oldest compatible APIs.
+
+The example development tooling has a separate Dart 3.10.0 / Flutter 3.38.0
+floor because `all_observer_lint 0.6.1` requires Dart 3.10. It does not raise
+the SDK requirement for applications consuming `all_image_cache`.
+
+CI validates the package on Flutter 3.19.0 with the lowest allowed dependency
+versions and on the current stable Flutter release. See
+[minimum-version policy](doc/minimum_versions.md).
 
 ## Installing
 
@@ -405,7 +420,7 @@ await AllImageCache.instance.precache(
   NetworkImageSource('https://example.com/icon.svg'),
 );
 
-final stats = await AllImageCache.instance.stats();
+final l2Stats = await AllImageCache.instance.l2Stats();
 
 await AllImageCache.instance.evictSource(
   NetworkImageSource('https://example.com/photo.webp'),
@@ -416,10 +431,13 @@ final freshBytes = await AllImageCache.instance.refresh(
 );
 ```
 
+`l2Stats()` reports only the L2 layer; it excludes L1 memory and Flutter's
+decoded `ImageCache`.
+
 `putSourceBytes` is authoritative: it invalidates older in-flight work,
 negative-cache state, and decoded provider identity before storing the new
 bytes. The lower-level `putBytes` remains available when you already own the
-generated cache key.
+generated cache key and is supported as an advanced API throughout 1.x.
 
 Invalidation uses source identity; callers do not need to generate or persist
 internal cache keys. See [cache consistency and concurrency](doc/cache_consistency.md)
@@ -601,8 +619,10 @@ corrected content.
 Outside Web, each `all_box` container has an independent versioned blob
 namespace. Blob updates are staged in a unique temporary file, flushed, and
 renamed into place while the previous version remains available for rollback.
-Malformed metadata and interrupted cache writes become cold misses instead of
-incorrect hits.
+A flushed transaction marker is cleared only after the metadata commit; a
+marker left by an interrupted process invalidates the ambiguous blob
+generation. Malformed metadata and interrupted cache writes therefore become
+cold misses instead of incorrect hits, including same-size overwrites.
 
 Required metadata commits await the `all_box 1.0.0` `writeAndSave` durability
 tier. Optimistic LRU touch updates remain debounced; asynchronous persistence
@@ -632,7 +652,7 @@ final manager = ImageCacheManager(
 );
 ```
 
-The package has 164 tests covering memory/disk hits, authoritative writes,
+The package has 168 tests covering memory/disk hits, authoritative writes,
 concurrency, stale fallback, negative cache, raster/SVG decode recovery,
 headers, cleanup, compression, storage consistency, and the example app.
 
@@ -660,6 +680,9 @@ Use a simpler widget if you only need `Image.network` with no persistence, no cu
 ## Documentation
 
 - [Example app](https://github.com/CriandoGames/all_image_cache/tree/main/example)
+- [Public API stability for 1.x](doc/public_api_1x.md)
+- [Minimum supported versions](doc/minimum_versions.md)
+- [Cache semantics](doc/cache_semantics.md)
 - [Cache consistency and concurrency](doc/cache_consistency.md)
 - [API reference](https://pub.dev/documentation/all_image_cache/latest/)
 

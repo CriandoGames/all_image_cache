@@ -10,6 +10,9 @@ typedef FetchProgressCallback = void Function(int received, int? totalBytes);
 /// Structured HTTP error used by the engine for policies such as negative
 /// caching.
 ///
+/// This exception type and its public fields are stable for the 1.x line.
+/// Diagnostic message and [toString] formatting are not.
+///
 /// PT-BR: erro HTTP estruturado usado pela engine em politicas como cache
 /// negativo.
 class ImageHttpException implements Exception {
@@ -24,6 +27,8 @@ class ImageHttpException implements Exception {
 }
 
 /// Thrown when a network image exceeds its configured byte limit.
+///
+/// This exception type and its public fields are stable for the 1.x line.
 class ImageDownloadTooLargeException implements Exception {
   const ImageDownloadTooLargeException({
     required this.maxBytes,
@@ -34,12 +39,13 @@ class ImageDownloadTooLargeException implements Exception {
   final int receivedBytes;
 
   @override
-  String toString() =>
-      'ImageDownloadTooLargeException(maxBytes: $maxBytes, '
+  String toString() => 'ImageDownloadTooLargeException(maxBytes: $maxBytes, '
       'receivedBytes: $receivedBytes)';
 }
 
 /// Thrown when a configured network timeout elapses.
+///
+/// This exception type and [timeout] are stable for the 1.x line.
 class ImageNetworkTimeoutException implements Exception {
   const ImageNetworkTimeoutException(this.timeout);
 
@@ -53,6 +59,8 @@ class ImageNetworkTimeoutException implements Exception {
 ///
 /// The original transport error is deliberately not rendered by [toString],
 /// because third-party client errors may contain a sensitive request URL.
+/// This exception type, [cause], and that redaction guarantee are stable for
+/// the 1.x line.
 class ImageNetworkException implements Exception {
   const ImageNetworkException({this.cause});
 

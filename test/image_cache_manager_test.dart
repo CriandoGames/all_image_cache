@@ -286,6 +286,27 @@ void main() {
       expect(fetcher.callCount, 0);
     });
 
+    test('l2Stats excludes entries that exist only in L1', () async {
+      final l1 = LruMemoryStore();
+      final l2 = LruMemoryStore();
+      final manager = ImageCacheManager(
+        l1: l1,
+        l2: l2,
+        fetchers: const [],
+        keyGenerator: ValidationKeyGenerator(),
+      );
+      await l1.write('memory-only', Uint8List.fromList([1, 2, 3]));
+
+      final l2Stats = await manager.l2Stats();
+      expect(l2Stats.entryCount, 0);
+      expect(l2Stats.totalSizeBytes, 0);
+
+      // ignore: deprecated_member_use_from_same_package
+      final compatibilityStats = await manager.stats();
+      expect(compatibilityStats.entryCount, l2Stats.entryCount);
+      expect(compatibilityStats.totalSizeBytes, l2Stats.totalSizeBytes);
+    });
+
     test('precache carrega a fonte e deixa os bytes disponiveis', () async {
       final fetcher = _FakeNetworkFetcher();
       final l1 = LruMemoryStore();
@@ -321,7 +342,7 @@ void main() {
       await manager.getBytes(NetworkImageSource('https://x.com/a.png'));
       await manager.getBytes(NetworkImageSource('https://x.com/b.png'));
 
-      final stats = await manager.stats();
+      final stats = await manager.l2Stats();
       expect(stats.entryCount, 1);
     });
 
@@ -341,7 +362,7 @@ void main() {
         await manager.getBytes(NetworkImageSource('https://x.com/a.png'));
         await manager.getBytes(NetworkImageSource('https://x.com/b.png'));
 
-        final stats = await manager.stats();
+        final stats = await manager.l2Stats();
         expect(stats.entryCount, 2);
       },
     );
@@ -455,8 +476,8 @@ void main() {
         keyGenerator: ValidationKeyGenerator(),
         ttlResolver: (source) =>
             source is NetworkImageSource && source.url.contains('/avatar/')
-            ? Duration.zero
-            : null,
+                ? Duration.zero
+                : null,
       );
 
       final avatar = NetworkImageSource('https://x.com/avatar/1.png');

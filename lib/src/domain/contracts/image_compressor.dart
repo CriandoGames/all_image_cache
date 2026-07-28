@@ -37,5 +37,6 @@ class NoopImageCompressor implements ImageCompressor {
   Future<Uint8List> compress(
     Uint8List bytes,
     ImageCompressOptions options,
-  ) async => bytes;
+  ) async =>
+      bytes;
 }

@@ -13,7 +13,7 @@ import 'local_sha256.dart';
 /// O prefixo `v2_` isola entradas antigas potencialmente contaminadas.
 class Sha256CacheKeyGenerator implements CacheKeyGenerator {
   Sha256CacheKeyGenerator({String? namespace})
-    : _namespace = namespace ?? _defaultNamespace;
+      : _namespace = namespace ?? _defaultNamespace;
 
   final String _namespace;
 
@@ -26,10 +26,10 @@ class Sha256CacheKeyGenerator implements CacheKeyGenerator {
   String generate(ImageSource source) {
     final sourcePayload = switch (source) {
       NetworkImageSource(:final url, :final headers) => <Object?>[
-        'network',
-        url,
-        _sortedHeaders(headers),
-      ],
+          'network',
+          url,
+          _sortedHeaders(headers),
+        ],
       FileImageSource(:final path) => <Object?>['file', path],
       BytesImageSource(:final uniqueKey) => <Object?>['bytes', uniqueKey],
     };

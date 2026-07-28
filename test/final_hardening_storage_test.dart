@@ -45,8 +45,8 @@ void main() {
       for (final file in entities) {
         expect(
           file.absolute.path.toLowerCase().startsWith(
-            '$cachePath${Platform.pathSeparator}',
-          ),
+                '$cachePath${Platform.pathSeparator}',
+              ),
           isTrue,
           reason: '${file.path} escaped ${cacheDirectory.path}',
         );

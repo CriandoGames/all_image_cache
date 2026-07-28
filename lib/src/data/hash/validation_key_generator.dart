@@ -33,9 +33,8 @@ String _headersSuffix(Map<String, String>? headers) {
   if (headers == null || headers.isEmpty) return '';
   final entries = headers.entries.toList()
     ..sort((a, b) => a.key.compareTo(b.key));
-  final encoded = entries
-      .map((entry) => '${entry.key}=${entry.value}')
-      .join('&');
+  final encoded =
+      entries.map((entry) => '${entry.key}=${entry.value}').join('&');
   return '|headers:$encoded';
 }
 

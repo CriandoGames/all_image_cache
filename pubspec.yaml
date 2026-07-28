@@ -12,23 +12,29 @@ topics:
   - flutter
 
 environment:
-  sdk: ^3.9.2
-  flutter: ">=3.16.0"
+  # all_box 1.0.0 defines the effective Dart floor. Flutter 3.19.0 is the
+  # first stable Flutter release bundled with Dart 3.3.0.
+  sdk: ">=3.3.0 <4.0.0"
+  flutter: ">=3.19.0"
 
 dependencies:
   flutter:
     sdk: flutter
   all_box: ">=1.0.0 <2.0.0"
-  all_image_compress: ">=1.0.2 <2.0.0"
-  path_provider: ">=2.1.5 <3.0.0"
-  flutter_svg: ">=2.3.0 <3.0.0"
-  http: ">=1.6.0 <2.0.0"
+  all_image_compress: ">=1.0.0 <2.0.0"
+  path_provider: ">=2.1.0 <3.0.0"
+  flutter_svg: ">=2.0.0 <3.0.0"
+  http: ">=1.0.0 <2.0.0"
+  meta: ">=1.9.1 <2.0.0"
 
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0
+  flutter_lints: ">=3.0.2 <7.0.0"
+  # flutter_test's transitive lower bound allows platform 3.0.0, which still
+  # references the removed dart:io Platform.packageRoot API.
+  platform: ">=3.1.0 <4.0.0"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

@@ -32,9 +32,9 @@
 ///
 /// Extension points:
 /// - [ImageFetcher], [ImageCacheStore], [ImageCompressor],
-///   [CleanupStrategy], [CacheKeyGenerator], [ImageCacheLogger]. Implement
-///   these contracts and inject them through [AllImageCache.init] or
-///   [ImageCacheManager].
+///   [CleanupStrategy], [CacheKeyGenerator], [ImageCacheLogger], and
+///   [StaleFallbackPolicy]. Implement these contracts and inject them through
+///   [AllImageCache.init] or [ImageCacheManager].
 ///
 /// Built-in implementations:
 /// - [TtlCleanupStrategy] (default), [LruCleanupStrategy],
@@ -46,6 +46,10 @@
 ///
 /// Engine:
 /// - [ImageCacheManager].
+///
+/// The 1.x compatibility boundary is documented in
+/// `doc/public_api_1x.md`. Members annotated `@internal` or
+/// `@visibleForTesting`, and direct imports from `src/`, are outside it.
 ///
 /// PT-BR: a API publica inclui o ponto de entrada [AllImageCache], widgets,
 /// modelos, contratos, implementacoes prontas dos contratos e
@@ -77,7 +81,7 @@ export 'src/data/hash/validation_key_generator.dart';
 
 // Engine and single configuration entry point.
 export 'src/config/all_image_cache.dart';
-export 'src/engine/image_cache_manager.dart';
+export 'src/engine/image_cache_manager.dart' show ImageCacheManager;
 
 // Ready-to-use Flutter widgets.
 export 'src/presentation/cached_image.dart';

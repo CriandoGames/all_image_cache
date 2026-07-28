@@ -16,9 +16,8 @@ sealed class ImageSource {
 /// e da chave de cache para evitar reutilizacao indevida em URLs autenticadas.
 class NetworkImageSource extends ImageSource {
   NetworkImageSource(this.url, {Map<String, String>? headers})
-    : headers = headers == null
-          ? null
-          : Map<String, String>.unmodifiable(headers);
+      : headers =
+            headers == null ? null : Map<String, String>.unmodifiable(headers);
 
   final String url;
   final Map<String, String>? headers;

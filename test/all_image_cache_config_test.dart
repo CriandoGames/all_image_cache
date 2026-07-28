@@ -94,7 +94,7 @@ void main() {
       // injetado, não um default interno.
       expect(resultB, equals(resultA));
 
-      final stats = await manager.stats();
+      final stats = await manager.l2Stats();
       expect(stats.entryCount, 1);
     });
   });

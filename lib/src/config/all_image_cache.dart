@@ -46,6 +46,8 @@ class AllImageCache {
   ///
   /// A completed previous manager is disposed before reinitialization. Two
   /// concurrent initialization calls are rejected with [StateError].
+  /// Package-owned lifecycle failures use [StateError]; setup errors from
+  /// injected or platform dependencies propagate unchanged.
   ///
   /// PT-BR: monta a engine de producao e armazena em [instance]. Todas as
   /// dependencias podem ser trocadas por contratos publicos.
@@ -57,6 +59,8 @@ class AllImageCache {
     String containerName = 'all_image_cache',
 
     /// Applies strict `all_box 1.x` portable container-name validation.
+    ///
+    /// This option and its `true` default are stable for the 1.x line.
     bool validateContainerName = true,
 
     /// Maximum number of entries kept in L2. `null` means unlimited.
@@ -213,8 +217,7 @@ class AllImageCache {
         l2: l2,
         fetchers: fetchers,
         keyGenerator: keyGenerator ?? Sha256CacheKeyGenerator(),
-        compressor:
-            compressor ??
+        compressor: compressor ??
             (enableCompression
                 ? const AllImageCompressAdapter()
                 : const NoopImageCompressor()),
@@ -246,6 +249,9 @@ class AllImageCache {
   }
 
   /// Disposes the configured manager without deleting persistent cache data.
+  ///
+  /// This method is idempotent. It throws [StateError] if initialization is
+  /// currently in progress.
   static Future<void> dispose() async {
     if (_isInitializing) {
       throw StateError(
@@ -260,6 +266,7 @@ class AllImageCache {
   /// Overrides [instance] for tests.
   ///
   /// PT-BR: substitui [instance] em testes.
+  @visibleForTesting
   static void debugOverride(ImageCacheManager manager) {
     _instance = manager;
   }
@@ -270,6 +277,7 @@ class AllImageCache {
   /// resources should await [dispose] instead.
   ///
   /// PT-BR: reseta o singleton. Use em testes.
+  @visibleForTesting
   static void debugReset() {
     _instance = null;
   }

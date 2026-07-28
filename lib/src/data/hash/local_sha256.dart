@@ -26,19 +26,16 @@ String localSha256Hex(List<int> input) {
   for (var offset = 0; offset < message.length; offset += 64) {
     for (var index = 0; index < 16; index++) {
       final wordOffset = offset + (index * 4);
-      words[index] =
-          (message[wordOffset] << 24) |
+      words[index] = (message[wordOffset] << 24) |
           (message[wordOffset + 1] << 16) |
           (message[wordOffset + 2] << 8) |
           message[wordOffset + 3];
     }
     for (var index = 16; index < 64; index++) {
-      final s0 =
-          _rotateRight(words[index - 15], 7) ^
+      final s0 = _rotateRight(words[index - 15], 7) ^
           _rotateRight(words[index - 15], 18) ^
           (words[index - 15] >> 3);
-      final s1 =
-          _rotateRight(words[index - 2], 17) ^
+      final s1 = _rotateRight(words[index - 2], 17) ^
           _rotateRight(words[index - 2], 19) ^
           (words[index - 2] >> 10);
       words[index] = (words[index - 16] + s0 + words[index - 7] + s1) & _mask32;

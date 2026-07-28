@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:all_image_cache/all_image_cache.dart';
 import 'package:all_image_cache/src/data/data.dart';
+import 'package:all_image_cache/src/engine/image_cache_manager.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -146,7 +147,7 @@ void main() {
     );
 
     testWidgets(
-      'old CachedSvgImage errorBuilder does not evict newer putSourceBytes',
+      'old CachedSvgImage validation does not evict newer putSourceBytes',
       (tester) async {
         final invalidV1 = Uint8List.fromList(
           utf8.encode('<svg xmlns="http://www.w3.org/2000/svg"><broken></svg>'),
@@ -158,19 +159,22 @@ void main() {
             '</svg>',
           ),
         );
-        final fixture = _Fixture(fetcher: _SequenceFetcher([invalidV1]));
+        final fetchRelease = Completer<void>();
+        final fetcher = _SequenceFetcher(
+          [invalidV1],
+          release: fetchRelease.future,
+        );
+        final fixture = _Fixture(fetcher: fetcher);
 
         await tester.pumpWidget(
           _cachedSvg(fixture.source, fixture.manager, key: 'cached-svg-v1'),
         );
-        await _pumpUntil(
-          tester,
-          () => find.byType(SvgPicture).evaluate().isNotEmpty,
-        );
+        await _pumpUntil(tester, () => fetcher.fetchStarted.isCompleted);
 
         await fixture.manager.putSourceBytes(fixture.source, validV2);
         await fixture.expectLayers(validV2);
 
+        fetchRelease.complete();
         await _pumpUntil(
           tester,
           () => find.text('cached-svg-error').evaluate().isNotEmpty,
@@ -413,10 +417,10 @@ Future<bool> _failAfter(
 
 class _Fixture {
   _Fixture({required this.fetcher})
-    : source = NetworkImageSource('https://example.test/avatar.png'),
-      keyGenerator = ValidationKeyGenerator(),
-      l1 = LruMemoryStore(),
-      l2 = LruMemoryStore() {
+      : source = NetworkImageSource('https://example.test/avatar.png'),
+        keyGenerator = ValidationKeyGenerator(),
+        l1 = LruMemoryStore(),
+        l2 = LruMemoryStore() {
     manager = ImageCacheManager(
       l1: l1,
       l2: l2,
@@ -476,9 +480,11 @@ class _ControlledDecodeBinding extends AutomatedTestWidgetsFlutterBinding {
 }
 
 class _SequenceFetcher implements ImageFetcher {
-  _SequenceFetcher(this.results);
+  _SequenceFetcher(this.results, {this.release});
 
   final List<Uint8List> results;
+  final Future<void>? release;
+  final Completer<void> fetchStarted = Completer<void>();
   int callCount = 0;
 
   @override
@@ -489,6 +495,10 @@ class _SequenceFetcher implements ImageFetcher {
     ImageSource source, {
     FetchProgressCallback? onProgress,
   }) async {
+    if (!fetchStarted.isCompleted) {
+      fetchStarted.complete();
+    }
+    await release;
     final result = results[callCount++];
     onProgress?.call(result.length, result.length);
     return result;

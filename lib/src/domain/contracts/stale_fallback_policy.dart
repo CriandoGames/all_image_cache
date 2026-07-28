@@ -5,6 +5,8 @@ import 'image_fetcher.dart';
 ///
 /// The policy is evaluated only when an expired L1/L2 entry exists. Returning
 /// `false` preserves the original error.
+///
+/// This callback signature is stable for the complete 1.x line.
 typedef StaleFallbackPolicy = bool Function(ImageSource source, Object error);
 
 /// Conservative stale fallback used by default.

@@ -39,8 +39,7 @@ void main() {
           final id = random.nextInt(sources.length);
           final source = sources[id];
           final operation = random.nextInt(8);
-          final reason =
-              'seed=${baseSeed + sequence}, step=$step, '
+          final reason = 'seed=${baseSeed + sequence}, step=$step, '
               'operation=$operation, source=$id';
 
           switch (operation) {
@@ -195,8 +194,8 @@ void _expectOwnedBy(Uint8List bytes, int id, String reason) {
 
 class _ModelEntry {
   _ModelEntry(Uint8List bytes)
-    : bytes = Uint8List.fromList(bytes),
-      expired = false;
+      : bytes = Uint8List.fromList(bytes),
+        expired = false;
 
   final Uint8List bytes;
   bool expired;

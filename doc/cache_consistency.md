@@ -90,10 +90,16 @@ the inconsistent entry is removed and treated as a miss.
 
 Blob writes use a unique temporary file, flush it, preserve an existing target
 as a recovery backup, and rename the temporary file into place before metadata
-is committed. The backup remains available until metadata persistence
-succeeds. A metadata failure restores the previous blob. Startup recovery
-removes orphan temporary files and restores a backup when the target is
-missing.
+is committed. Before target mutation, a flushed transaction marker is created.
+The marker is removed only after durable metadata persistence and therefore
+acts as the blob commit point. The backup remains available until that commit
+succeeds. A metadata failure restores the previous blob.
+
+On startup, a remaining transaction marker makes the blob generation
+ambiguous. Recovery deletes the target and its transaction artifacts, forcing
+a cold miss and metadata self-heal. It never accepts a same-size new blob with
+old metadata. Markerless backups from the legacy layout are restored only when
+their target is missing.
 
 Each `all_box` container receives an independent, versioned blob directory.
 Container clear/delete therefore cannot remove another container's files.

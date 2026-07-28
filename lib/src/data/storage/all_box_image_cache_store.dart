@@ -17,8 +17,8 @@ class AllBoxImageCacheStore implements ImageCacheStore {
   AllBoxImageCacheStore({
     required BoxPort<Map<String, dynamic>> metadata,
     required BytesStorage bytesStorage,
-  }) : _metadata = metadata,
-       _bytesStorage = bytesStorage;
+  })  : _metadata = metadata,
+        _bytesStorage = bytesStorage;
 
   final BoxPort<Map<String, dynamic>> _metadata;
   final BytesStorage _bytesStorage;

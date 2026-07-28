@@ -52,7 +52,10 @@ class CacheEntryMeta {
   }
 }
 
-/// Aggregated cache store statistics.
+/// Aggregated statistics for one `ImageCacheStore` implementation.
+///
+/// `ImageCacheManager.l2Stats()` returns this model for the manager's L2
+/// store. It does not aggregate L1, L2, and Flutter's decoded image cache.
 ///
 /// PT-BR: snapshot agregado do estado do store.
 class CacheStoreStats {

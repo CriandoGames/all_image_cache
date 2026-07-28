@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:all_image_cache/all_image_cache.dart';
 import 'package:all_image_cache/src/data/data.dart';
+import 'package:all_image_cache/src/engine/image_cache_manager.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

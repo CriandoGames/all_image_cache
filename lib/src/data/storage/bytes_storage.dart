@@ -68,7 +68,7 @@ class InMemoryBytesStorage implements BytesStorage {
 /// a configuração da lib (etapa 5) decide o diretório e passa pronto aqui.
 class FileBytesStorage implements AtomicBytesStorage {
   FileBytesStorage(this.directoryPath, {AtomicWriteInstallHook? beforeInstall})
-    : _beforeInstall = beforeInstall;
+      : _beforeInstall = beforeInstall;
 
   final String directoryPath;
   final AtomicWriteInstallHook? _beforeInstall;
@@ -108,11 +108,13 @@ class FileBytesStorage implements AtomicBytesStorage {
     final suffix = '${DateTime.now().microsecondsSinceEpoch}-${_uniqueId++}';
     final temporary = File('${target.path}.tmp-$suffix');
     final backup = File('${target.path}.bak-$suffix');
+    final marker = File('${target.path}.txn-$suffix');
     await temporary.writeAsBytes(bytes, flush: true);
     return _FileAtomicBytesWrite(
       target: target,
       temporary: temporary,
       backup: backup,
+      marker: marker,
       beforeInstall: _beforeInstall,
     );
   }
@@ -130,6 +132,7 @@ class FileBytesStorage implements AtomicBytesStorage {
     }
 
     final backupsByTarget = <String, List<File>>{};
+    final pendingMarkersByTarget = <String, List<File>>{};
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File) continue;
       final path = entity.path;
@@ -138,12 +141,40 @@ class FileBytesStorage implements AtomicBytesStorage {
         await _deleteBestEffort(entity);
         continue;
       }
+      final transactionMarker = path.indexOf('.blob.txn-');
+      if (transactionMarker >= 0) {
+        final targetPath = path.substring(
+          0,
+          transactionMarker + '.blob'.length,
+        );
+        pendingMarkersByTarget
+            .putIfAbsent(targetPath, () => <File>[])
+            .add(entity);
+        continue;
+      }
       final backupMarker = path.indexOf('.blob.bak-');
       if (backupMarker < 0) continue;
       final targetPath = path.substring(0, backupMarker + '.blob'.length);
       backupsByTarget.putIfAbsent(targetPath, () => <File>[]).add(entity);
     }
 
+    // A transaction marker is written before the target is mutated and is
+    // removed only after metadata has been durably persisted. Its presence
+    // after a restart means that bytes and metadata may describe different
+    // generations. Invalidate the bytes instead of guessing based on size.
+    for (final entry in pendingMarkersByTarget.entries) {
+      await _deleteBestEffort(File(entry.key));
+      for (final backup
+          in backupsByTarget.remove(entry.key) ?? const <File>[]) {
+        await _deleteBestEffort(backup);
+      }
+      for (final marker in entry.value) {
+        await _deleteBestEffort(marker);
+      }
+    }
+
+    // Backups without a transaction marker were produced by the pre-marker
+    // layout. Keep its conservative legacy recovery behavior.
     for (final entry in backupsByTarget.entries) {
       final target = File(entry.key);
       final backups = entry.value;
@@ -180,7 +211,8 @@ class FileBytesStorage implements AtomicBytesStorage {
       if (entity is! File) continue;
       final name = entity.uri.pathSegments.last;
       if (name.startsWith('$fileName.tmp-') ||
-          name.startsWith('$fileName.bak-')) {
+          name.startsWith('$fileName.bak-') ||
+          name.startsWith('$fileName.txn-')) {
         await _deleteBestEffort(entity);
       }
     }
@@ -201,13 +233,16 @@ class _FileAtomicBytesWrite implements AtomicBytesWrite {
     required this.target,
     required this.temporary,
     required this.backup,
+    required this.marker,
     required this.beforeInstall,
   });
 
   final File target;
   final File temporary;
   final File backup;
+  final File marker;
   final AtomicWriteInstallHook? beforeInstall;
+  bool _started = false;
   bool _installed = false;
   bool _completed = false;
   bool _hadPreviousTarget = false;
@@ -220,11 +255,13 @@ class _FileAtomicBytesWrite implements AtomicBytesWrite {
     }
 
     await beforeInstall?.call();
-    _hadPreviousTarget = await target.exists();
-    if (_hadPreviousTarget) {
-      await target.rename(backup.path);
-    }
+    await marker.writeAsBytes(const <int>[], flush: true);
+    _started = true;
     try {
+      _hadPreviousTarget = await target.exists();
+      if (_hadPreviousTarget) {
+        await target.rename(backup.path);
+      }
       await temporary.rename(target.path);
       _installed = true;
     } catch (_) {
@@ -244,6 +281,9 @@ class _FileAtomicBytesWrite implements AtomicBytesWrite {
       throw StateError('Atomic bytes write must be installed before commit.');
     }
     _completed = true;
+    // Removing the marker is the blob transaction's commit point. Metadata is
+    // already durable when this method is called.
+    await _deleteBestEffort(marker);
     await _deleteBestEffort(temporary);
     await _deleteBestEffort(backup);
   }
@@ -253,15 +293,33 @@ class _FileAtomicBytesWrite implements AtomicBytesWrite {
     if (_completed) return;
     _completed = true;
     await _deleteBestEffort(temporary);
-    if (!_installed) return;
 
-    if (_hadPreviousTarget && await backup.exists()) {
-      await _deleteBestEffort(target);
+    if (!_started) {
+      await _deleteBestEffort(marker);
+      return;
+    }
+
+    if (_installed) {
+      if (_hadPreviousTarget && await backup.exists()) {
+        await _deleteBestEffort(target);
+        await backup.rename(target.path);
+      } else {
+        await _deleteBestEffort(target);
+        await _deleteBestEffort(backup);
+      }
+    } else if (_hadPreviousTarget &&
+        await backup.exists() &&
+        !await target.exists()) {
       await backup.rename(target.path);
-    } else {
+    } else if (!_hadPreviousTarget) {
       await _deleteBestEffort(target);
       await _deleteBestEffort(backup);
     }
+
+    await _deleteBestEffort(backup);
+    // Clear the marker last: until rollback is complete, restart recovery must
+    // continue to treat the blob generation as ambiguous.
+    await _deleteBestEffort(marker);
   }
 }
 

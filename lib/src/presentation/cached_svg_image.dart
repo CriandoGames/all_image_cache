@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
@@ -14,13 +13,13 @@ import 'ready_image_cross_fade.dart';
 ///
 /// A custom builder owns its rendering pipeline, so the package cannot observe
 /// when that custom content becomes paint-ready. The default `SvgPicture` path
-/// uses `flutter_svg`'s readiness callback and should be preferred when a fade
+/// validates the vector before mounting it and should be preferred when a fade
 /// tied to successful SVG parsing is required.
 ///
 /// PT-BR: Builder alternativo para quem quer controlar a renderizacao SVG depois
 /// que os bytes ja foram obtidos pelo cache.
-typedef CachedSvgBuilder =
-    Widget Function(BuildContext context, Uint8List bytes);
+typedef CachedSvgBuilder = Widget Function(
+    BuildContext context, Uint8List bytes);
 
 /// Cached SVG widget backed by the same cache engine as [CachedImage].
 ///
@@ -135,7 +134,7 @@ class CachedSvgImage extends StatefulWidget {
 }
 
 class _CachedSvgImageState extends State<CachedSvgImage> {
-  late Future<Uint8List> _future;
+  late Future<_ReadySvg> _future;
 
   @override
   void initState() {
@@ -148,59 +147,55 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.source != widget.source ||
         oldWidget.manager != widget.manager ||
-        oldWidget.ttl != widget.ttl) {
+        oldWidget.ttl != widget.ttl ||
+        oldWidget.svgBuilder != widget.svgBuilder) {
       _load();
     }
   }
 
   void _load() {
     final manager = widget.manager ?? AllImageCache.instance;
-    _future = manager.getBytes(widget.source, ttl: widget.ttl);
+    _future = _loadAndValidateSvg(
+      manager,
+      widget.source,
+      ttl: widget.ttl,
+      validate: widget.svgBuilder == null,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<Uint8List>(future: _future, builder: _childFor);
+    return FutureBuilder<_ReadySvg>(future: _future, builder: _childFor);
   }
 
-  Widget _childFor(BuildContext context, AsyncSnapshot<Uint8List> snapshot) {
+  Widget _childFor(BuildContext context, AsyncSnapshot<_ReadySvg> snapshot) {
     if (snapshot.hasError) {
       return _error(context, snapshot.error!);
     }
 
     if (snapshot.connectionState == ConnectionState.done && snapshot.hasData) {
-      final bytes = snapshot.data!;
+      final readySvg = snapshot.data!;
       final customBuilder = widget.svgBuilder;
       if (customBuilder != null) {
         final customSvg = KeyedSubtree(
           key: ValueKey<(String, ImageSource)>(('svg', widget.source)),
-          child: customBuilder(context, bytes),
+          child: customBuilder(context, readySvg.bytes),
         );
         return _crossFadeFromPlaceholder(context, customSvg);
       }
 
-      return SvgPicture.memory(
-        bytes,
-        width: widget.width,
-        height: widget.height,
-        fit: widget.fit,
-        alignment: widget.alignment,
-        placeholderBuilder: (_) => _placeholder(context),
-        imageBuilder: (context, child) {
-          final svg = KeyedSubtree(
-            key: ValueKey<(String, ImageSource)>(('svg', widget.source)),
-            child: child,
-          );
-          return _crossFadeFromPlaceholder(context, svg);
-        },
-        errorBuilder: (context, error, stackTrace) {
-          final manager = widget.manager ?? AllImageCache.instance;
-          unawaited(
-            _evictAfterSvgDecodeFailure(manager, widget.source, snapshot.data!),
-          );
-          return _error(context, error);
-        },
+      final svg = KeyedSubtree(
+        key: ValueKey<(String, ImageSource)>(('svg', widget.source)),
+        child: SvgPicture(
+          readySvg.loader!,
+          width: widget.width,
+          height: widget.height,
+          fit: widget.fit,
+          alignment: widget.alignment,
+          placeholderBuilder: (_) => _placeholder(context),
+        ),
       );
+      return _crossFadeFromPlaceholder(context, svg);
     }
 
     return _placeholder(context);
@@ -209,8 +204,7 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
   Widget _placeholder(BuildContext context) {
     return KeyedSubtree(
       key: ValueKey<(String, ImageSource)>(('svg-placeholder', widget.source)),
-      child:
-          widget.placeholderBuilder?.call(context) ??
+      child: widget.placeholderBuilder?.call(context) ??
           SizedBox(width: widget.width, height: widget.height),
     );
   }
@@ -218,8 +212,7 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
   Widget _error(BuildContext context, Object error) {
     return KeyedSubtree(
       key: ValueKey<(String, ImageSource)>(('svg-error', widget.source)),
-      child:
-          widget.errorBuilder?.call(context, error) ??
+      child: widget.errorBuilder?.call(context, error) ??
           SizedBox(width: widget.width, height: widget.height),
     );
   }
@@ -243,14 +236,35 @@ class _CachedSvgImageState extends State<CachedSvgImage> {
   }
 }
 
-Future<void> _evictAfterSvgDecodeFailure(
+final class _ReadySvg {
+  const _ReadySvg(this.bytes, this.loader);
+
+  final Uint8List bytes;
+  final SvgBytesLoader? loader;
+}
+
+Future<_ReadySvg> _loadAndValidateSvg(
   ImageCacheManager manager,
-  ImageSource source,
-  Uint8List failedBytes,
-) async {
+  ImageSource source, {
+  Duration? ttl,
+  required bool validate,
+}) async {
+  final bytes = await manager.getBytes(source, ttl: ttl);
+  if (!validate) return _ReadySvg(bytes, null);
+
+  final loader = SvgBytesLoader(bytes);
+
   try {
-    await manager.evictSourceIfCurrent(source, failedBytes: failedBytes);
+    final pictureInfo = await vg.loadPicture(loader, null);
+    pictureInfo.picture.dispose();
   } catch (_) {
-    // Preserve the original SVG parse/render error shown by the widget.
+    try {
+      await manager.evictSourceIfCurrent(source, failedBytes: bytes);
+    } catch (_) {
+      // Preserve the original SVG parse error shown by the widget.
+    }
+    rethrow;
   }
+
+  return _ReadySvg(bytes, loader);
 }

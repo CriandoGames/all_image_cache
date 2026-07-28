@@ -241,6 +241,28 @@ void main() {
 
       expect(find.text('svg invalido'), findsOneWidget);
     });
+
+    testWidgets('svgBuilder customizado controla bytes sem parser padrao', (
+      tester,
+    ) async {
+      final manager = _bytesOnlyManager();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CachedSvgImage.memory(
+            Uint8List.fromList([1, 2, 3]),
+            uniqueKey: 'custom-svg-renderer',
+            manager: manager,
+            fadeInDuration: Duration.zero,
+            svgBuilder: (context, bytes) => Text('custom ${bytes.length}'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('custom 3'), findsOneWidget);
+      expect(find.byType(SvgPicture), findsNothing);
+    });
   });
 
   group('CachedImageProvider', () {

@@ -23,7 +23,7 @@ class CacheExampleController {
     final bytes = await manager.getBytes(
       BytesImageSource(_directLoadBytes, uniqueKey: 'example://direct-load'),
     );
-    final stats = await manager.stats();
+    final stats = await manager.l2Stats();
     if (_isDisposed) return;
 
     status.value =
@@ -33,7 +33,7 @@ class CacheExampleController {
 
   Future<void> clearCache() async {
     await manager.clear();
-    final stats = await manager.stats();
+    final stats = await manager.l2Stats();
     if (_isDisposed) return;
 
     status.value =

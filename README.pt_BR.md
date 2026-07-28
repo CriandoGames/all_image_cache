@@ -5,11 +5,25 @@ Portugues | [English](https://github.com/CriandoGames/all_image_cache/blob/main/
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![164 testes](https://img.shields.io/badge/tests-164-brightgreen)
+![168 testes](https://img.shields.io/badge/tests-168-brightgreen)
 
 Cache de imagens para Flutter com L1 em memoria, L2 persistente, fontes de rede/arquivo/bytes, suporte SVG, compressao opcional, fallback stale, cache negativo e widgets prontos para producao.
 
 ![all_image_cache hero](https://raw.githubusercontent.com/CriandoGames/all_image_cache/main/doc/assets/all_image_cache_hero.png)
+
+## Requisitos
+
+O pacote suporta Dart 3.3.0+ e Flutter 3.19.0+. Esse e o menor par stable
+instalavel suportado pelo `all_box 1.0.0`; as demais dependencias diretas
+permitem deliberadamente suas APIs compativeis mais antigas.
+
+O tooling de desenvolvimento do exemplo possui piso separado: Dart 3.10.0 e
+Flutter 3.38.0, por causa de `all_observer_lint 0.6.1`. Isso nao aumenta o
+requisito dos aplicativos que consomem `all_image_cache`.
+
+A CI valida o pacote no Flutter 3.19.0 com as menores versoes permitidas das
+dependencias e tambem no Flutter stable atual. Veja a
+[politica de versoes minimas](doc/minimum_versions.md).
 
 ## Instalacao
 
@@ -452,8 +466,11 @@ programacao. Uma politica diferente pode ser injetada por
 
 Fora da Web, cada container `all_box` possui um namespace fisico versionado
 para blobs. Escritas usam arquivo temporario unico, flush, backup recuperavel e
-rename antes do commit da metadata. Metadata desconhecida/malformada e escritas
-interrompidas viram cold miss, nunca hit incorreto.
+rename antes do commit da metadata. Um marcador transacional sincronizado so e
+removido depois desse commit; se o processo for interrompido, a geracao
+ambigua do blob e invalidada. Metadata desconhecida/malformada e escritas
+interrompidas viram cold miss, nunca hit incorreto, mesmo com blobs do mesmo
+tamanho.
 
 `AllImageCache.init()` descarta o manager anterior antes de reinicializar.
 Recursos HTTP e `all_box` tambem podem ser fechados explicitamente, sem apagar
@@ -464,11 +481,13 @@ await AllImageCache.dispose();
 ```
 
 Veja o contrato completo em [semantica do cache](doc/cache_semantics.md).
+O congelamento de simbolos, exceptions, APIs avancadas e membros internos esta
+documentado em [API publica estavel para 1.x](doc/public_api_1x.md).
 
 ## Web e testes
 
 O exemplo inclui o target web e e validado com dart2js e o dry run de Wasm. A
-suite do pacote possui 164 testes.
+suite do pacote possui 168 testes.
 
 ```sh
 flutter test

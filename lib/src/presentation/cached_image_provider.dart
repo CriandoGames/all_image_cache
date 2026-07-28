@@ -119,12 +119,12 @@ class CachedImageProvider extends ImageProvider<CachedImageProvider> {
 
   @override
   int get hashCode => Object.hash(
-    source,
-    ttl,
-    scale,
-    _cacheToken == null ? null : identityHashCode(_cacheToken),
-    manager == null ? null : identityHashCode(manager),
-  );
+        source,
+        ttl,
+        scale,
+        _cacheToken == null ? null : identityHashCode(_cacheToken),
+        manager == null ? null : identityHashCode(manager),
+      );
 
   @override
   String toString() =>

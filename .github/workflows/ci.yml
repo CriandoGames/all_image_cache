@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  minimum:
+    name: Minimum Flutter 3.19.0
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.19.0
+          channel: stable
+          cache: true
+
+      - name: Prepare package without newer example tooling
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/all_image_cache_minimum"
+          cp pubspec.yaml analysis_options.yaml "$RUNNER_TEMP/all_image_cache_minimum/"
+          cp -R lib test "$RUNNER_TEMP/all_image_cache_minimum/"
+
+      - name: Resolve lowest supported dependencies
+        working-directory: ${{ runner.temp }}/all_image_cache_minimum
+        run: flutter pub downgrade
+
+      - name: Analyze package
+        working-directory: ${{ runner.temp }}/all_image_cache_minimum
+        run: flutter analyze lib test
+
+      - name: Test package
+        working-directory: ${{ runner.temp }}/all_image_cache_minimum
+        run: flutter test
+
+  stable:
+    name: Current stable
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Resolve dependencies
+        run: flutter pub get
+
+      - name: Verify formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Analyze package and example
+        run: flutter analyze
+
+      - name: Test package
+        run: flutter test
+
+      - name: Test example
+        working-directory: example
+        run: flutter test
+
+      - name: Run example custom lints
+        working-directory: example
+        run: dart run custom_lint
+
+      - name: Build example for Web
+        working-directory: example
+        run: flutter build web
+
+      - name: Validate publish archive
+        run: dart pub publish --dry-run

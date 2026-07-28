@@ -69,7 +69,7 @@ class _StubClient extends http.BaseClient {
   _StubClient(this.handler);
 
   final Future<http.StreamedResponse> Function(http.BaseRequest request)
-  handler;
+      handler;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) {

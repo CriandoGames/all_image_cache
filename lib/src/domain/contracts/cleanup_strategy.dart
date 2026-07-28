@@ -26,5 +26,6 @@ class NoCleanupStrategy implements CleanupStrategy {
     required List<CacheEntryMeta> entries,
     required int? maxEntries,
     required int? maxSizeBytes,
-  }) => const [];
+  }) =>
+      const [];
 }

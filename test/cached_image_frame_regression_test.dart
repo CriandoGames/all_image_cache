@@ -218,7 +218,7 @@ void main() {
     );
   });
 
-  testWidgets('SVG installs a readiness gate tied to successful parsing', (
+  testWidgets('SVG is prevalidated before its renderer is mounted', (
     tester,
   ) async {
     final manager = _bytesManager();
@@ -240,9 +240,10 @@ void main() {
 
     final picture = tester.widget<SvgPicture>(find.byType(SvgPicture));
 
-    // flutter_svg invokes imageBuilder only after parsing succeeds and the
-    // vector is ready to paint. CachedSvgImage must use that signal for fade.
-    expect(picture.imageBuilder, isNotNull);
+    // The loader is mounted only after the same loader successfully completes
+    // vg.loadPicture, which keeps the fade tied to valid parsed content while
+    // remaining compatible with flutter_svg 2.0.x.
+    expect(picture.bytesLoader, isA<SvgBytesLoader>());
   });
 
   testWidgets('SVG crossfade starts when flutter_svg reports painted content', (
@@ -332,11 +333,9 @@ bool _hasDecodedRawImage(WidgetTester tester) {
 }
 
 Future<void> _waitForNativeDecode(WidgetTester tester) async {
-  for (
-    var attempt = 0;
-    attempt < 10 && !_hasDecodedRawImage(tester);
-    attempt++
-  ) {
+  for (var attempt = 0;
+      attempt < 10 && !_hasDecodedRawImage(tester);
+      attempt++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );

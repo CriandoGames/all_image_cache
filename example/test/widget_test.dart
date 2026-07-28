@@ -107,7 +107,7 @@ void main() {
     );
 
     expect(find.textContaining('Cache cleared'), findsOneWidget);
-    expect((await manager.stats()).entryCount, 0);
+    expect((await manager.l2Stats()).entryCount, 0);
   });
 }
 

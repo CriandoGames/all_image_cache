@@ -206,11 +206,9 @@ Future<void> _waitForRenderedTags(
   WidgetTester tester, {
   int minimumCount = 1,
 }) async {
-  for (
-    var attempt = 0;
-    attempt < 20 && _renderedTags(tester).length < minimumCount;
-    attempt++
-  ) {
+  for (var attempt = 0;
+      attempt < 20 && _renderedTags(tester).length < minimumCount;
+      attempt++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
@@ -220,11 +218,9 @@ Future<void> _waitForRenderedTags(
 }
 
 Future<void> _waitForText(WidgetTester tester, String text) async {
-  for (
-    var attempt = 0;
-    attempt < 20 && find.text(text).evaluate().isEmpty;
-    attempt++
-  ) {
+  for (var attempt = 0;
+      attempt < 20 && find.text(text).evaluate().isEmpty;
+      attempt++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );

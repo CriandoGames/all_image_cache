@@ -16,8 +16,8 @@ typedef CachedImagePlaceholderBuilder = Widget Function(BuildContext context);
 /// Builds the error widget displayed when fetch or decode fails.
 ///
 /// PT-BR: Builder de erro — mostrado se o fetch/decodificação falhar.
-typedef CachedImageErrorBuilder =
-    Widget Function(BuildContext context, Object error);
+typedef CachedImageErrorBuilder = Widget Function(
+    BuildContext context, Object error);
 
 /// Builds a custom widget from the resolved [ImageProvider].
 ///
@@ -27,8 +27,8 @@ typedef CachedImageErrorBuilder =
 ///
 /// PT-BR: Builder alternativo pra quando o app quer controlar o `Container`/
 /// `DecorationImage` em volta da imagem, em vez do `Image` padrão.
-typedef CachedImageBuilder =
-    Widget Function(BuildContext context, ImageProvider provider);
+typedef CachedImageBuilder = Widget Function(
+    BuildContext context, ImageProvider provider);
 
 /// Cached raster image widget for PNG, JPEG, WebP, GIF, BMP, and other formats
 /// supported by Flutter's image decoder.
@@ -235,8 +235,7 @@ class _CachedImageState extends State<CachedImage> {
   Widget _placeholder(BuildContext context) {
     return KeyedSubtree(
       key: ValueKey<(String, ImageSource)>(('placeholder', widget.source)),
-      child:
-          widget.placeholderBuilder?.call(context) ??
+      child: widget.placeholderBuilder?.call(context) ??
           SizedBox(width: widget.width, height: widget.height),
     );
   }
@@ -244,8 +243,7 @@ class _CachedImageState extends State<CachedImage> {
   Widget _error(BuildContext context, Object error) {
     return KeyedSubtree(
       key: ValueKey<(String, ImageSource)>(('error', widget.source)),
-      child:
-          widget.errorBuilder?.call(context, error) ??
+      child: widget.errorBuilder?.call(context, error) ??
           SizedBox(width: widget.width, height: widget.height),
     );
   }

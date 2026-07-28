@@ -3,6 +3,8 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:meta/meta.dart';
+
 import '../domain/domain.dart';
 
 /// Central cache engine.
@@ -39,24 +41,24 @@ class ImageCacheManager {
     StaleFallbackPolicy staleFallbackPolicy = defaultStaleFallbackPolicy,
     ImageCacheLogger logger = const NoopCacheLogger(),
     FutureOr<void> Function()? onDispose,
-  }) : _l1 = l1,
-       _l2 = l2,
-       _fetchers = fetchers,
-       _keyGenerator = keyGenerator,
-       _compressor = compressor,
-       _compressOptions = compressOptions,
-       _cleanupStrategy = cleanupStrategy,
-       _maxEntries = maxEntries,
-       _maxSizeBytes = maxSizeBytes,
-       _defaultTtl = defaultTtl,
-       _ttlResolver = ttlResolver,
-       _negativeCacheDuration = negativeCacheDuration,
-       _negativeCacheStatusCodes = Set<int>.unmodifiable(
-         negativeCacheStatusCodes,
-       ),
-       _staleFallbackPolicy = staleFallbackPolicy,
-       _logger = logger,
-       _onDispose = onDispose;
+  })  : _l1 = l1,
+        _l2 = l2,
+        _fetchers = fetchers,
+        _keyGenerator = keyGenerator,
+        _compressor = compressor,
+        _compressOptions = compressOptions,
+        _cleanupStrategy = cleanupStrategy,
+        _maxEntries = maxEntries,
+        _maxSizeBytes = maxSizeBytes,
+        _defaultTtl = defaultTtl,
+        _ttlResolver = ttlResolver,
+        _negativeCacheDuration = negativeCacheDuration,
+        _negativeCacheStatusCodes = Set<int>.unmodifiable(
+          negativeCacheStatusCodes,
+        ),
+        _staleFallbackPolicy = staleFallbackPolicy,
+        _logger = logger,
+        _onDispose = onDispose;
 
   final ImageCacheStore _l1;
   final ImageCacheStore _l2;
@@ -86,7 +88,7 @@ class ImageCacheManager {
   final Map<String, int> _activeOperations = <String, int>{};
   final Map<String, Future<void>> _keyMutations = <String, Future<void>>{};
   final LinkedHashMap<_ProviderCacheIdentity, _ProviderCacheRecord>
-  _providerCacheRecords =
+      _providerCacheRecords =
       LinkedHashMap<_ProviderCacheIdentity, _ProviderCacheRecord>();
 
   static const int _maxProviderCacheRecords = 1000;
@@ -133,45 +135,16 @@ class ImageCacheManager {
 
     late final _InFlightEntry entry;
     _activeOperations[key] = (_activeOperations[key] ?? 0) + 1;
-    final future = _resolve(key, source, ttl, onProgress, generation)
-        .whenComplete(() {
-          if (identical(_inFlight[key], entry)) {
-            _inFlight.remove(key);
-          }
-          _finishOperation(key);
-        });
+    final future =
+        _resolve(key, source, ttl, onProgress, generation).whenComplete(() {
+      if (identical(_inFlight[key], entry)) {
+        _inFlight.remove(key);
+      }
+      _finishOperation(key);
+    });
     entry = _InFlightEntry(future, generation);
     _inFlight[key] = entry;
     return future;
-  }
-
-  /// Returns the identity token used by [CachedImageProvider]'s Flutter cache
-  /// key for [source].
-  ///
-  /// The token changes after its effective TTL expires or the source is
-  /// invalidated. Records are kept in a bounded LRU; dropping a record is safe
-  /// because a newly allocated token never compares equal to an older one.
-  Object obtainProviderCacheToken(ImageSource source, {Duration? ttl}) {
-    _ensureNotDisposed();
-    final key = _keyGenerator.generate(source);
-    final effectiveTtl = _ttlFor(source, ttl);
-    if (effectiveTtl != null && effectiveTtl <= Duration.zero) {
-      return Object();
-    }
-
-    final identity = _ProviderCacheIdentity(key, effectiveTtl);
-    var record = _providerCacheRecords.remove(identity);
-    if (record != null &&
-        record.expiresAt != null &&
-        !record.expiresAt!.isAfter(DateTime.now())) {
-      record = null;
-    }
-    record ??= _ProviderCacheRecord(Object());
-    _providerCacheRecords[identity] = record;
-    while (_providerCacheRecords.length > _maxProviderCacheRecords) {
-      _providerCacheRecords.remove(_providerCacheRecords.keys.first);
-    }
-    return record.token;
   }
 
   /// Loads [source] into cache without requiring callers to use returned bytes.
@@ -334,6 +307,10 @@ class ImageCacheManager {
   /// Insere bytes diretamente no cache, sem passar por fetch — útil pra
   /// "primar" o cache com algo que o app já tem em mãos (ex: resposta de
   /// upload que o app quer exibir sem re-buscar da rede).
+  /// This is a stable advanced API for callers that deliberately own the
+  /// opaque logical key schema. To make the entry reachable through
+  /// [getBytes], [key] must equal the configured [CacheKeyGenerator] output for
+  /// that source. Applications should normally prefer [putSourceBytes].
   Future<void> putBytes(
     String key,
     Uint8List bytes, {
@@ -385,6 +362,10 @@ class ImageCacheManager {
     );
   }
 
+  /// Evicts an opaque logical cache [key].
+  ///
+  /// This is the raw-key counterpart of [putBytes]. Applications should
+  /// normally prefer [evictSource].
   Future<void> evict(String key) async {
     final clearBarrier = _clearCompleter?.future;
     if (clearBarrier != null) await clearBarrier;
@@ -403,39 +384,6 @@ class ImageCacheManager {
   /// Invalidates [source] without requiring callers to know cache-key details.
   Future<void> evictSource(ImageSource source) {
     return evict(_keyGenerator.generate(source));
-  }
-
-  /// Evicts [source] only while its cached content still matches [failedBytes].
-  ///
-  /// Presentation code uses this after a raster decode or SVG parse failure.
-  /// A newer `putSourceBytes` or `refresh` queued before this check changes the
-  /// cached content, so the stale failure loses authority to evict it.
-  Future<bool> evictSourceIfCurrent(
-    ImageSource source, {
-    required Uint8List failedBytes,
-  }) {
-    _ensureNotDisposed();
-    final key = _keyGenerator.generate(source);
-    return _withKeyMutation(key, () async {
-      final memoryHit = await _l1.read(key);
-      final diskHit = await _l2.read(key);
-      if (memoryHit == null && diskHit == null) return false;
-      if (memoryHit != null && !_sameBytes(memoryHit.bytes, failedBytes)) {
-        return false;
-      }
-      if (diskHit != null && !_sameBytes(diskHit.bytes, failedBytes)) {
-        return false;
-      }
-
-      _invalidateKey(key);
-      await _l1.delete(key);
-      await _l2.delete(key);
-      if (!_activeOperations.containsKey(key)) {
-        _keyGenerations.remove(key);
-      }
-      _logger.log(CacheEvent(CacheEventType.evicted, key: key));
-      return true;
-    });
   }
 
   /// Invalidates [source], fetches it again, and stores the fresh result.
@@ -482,10 +430,20 @@ class ImageCacheManager {
     return completer.future;
   }
 
-  Future<CacheStoreStats> stats() {
+  /// Returns statistics for L2 only.
+  ///
+  /// L2 is the persistent disk-backed layer on native platforms and the
+  /// process-local secondary layer on Web. L1 memory usage is not included.
+  Future<CacheStoreStats> l2Stats() {
     _ensureNotDisposed();
     return _l2.stats();
   }
+
+  /// Backwards-compatible alias for [l2Stats].
+  ///
+  /// This method reports L2 only and is retained for the complete 1.x line.
+  @Deprecated('Use l2Stats(); stats() reports only the L2 cache layer.')
+  Future<CacheStoreStats> stats() => l2Stats();
 
   /// Releases resources owned by this manager without deleting persistent
   /// cache entries.
@@ -646,6 +604,67 @@ class ImageCacheManager {
     if (_disposed) {
       throw StateError('ImageCacheManager has been disposed.');
     }
+  }
+}
+
+/// Presentation-only operations deliberately excluded from the public barrel.
+@internal
+extension ImageCacheManagerPresentationInternals on ImageCacheManager {
+  /// Returns the identity token used by the Flutter provider cache.
+  Object obtainProviderCacheToken(ImageSource source, {Duration? ttl}) {
+    _ensureNotDisposed();
+    final key = _keyGenerator.generate(source);
+    final effectiveTtl = _ttlFor(source, ttl);
+    if (effectiveTtl != null && effectiveTtl <= Duration.zero) {
+      return Object();
+    }
+
+    final identity = _ProviderCacheIdentity(key, effectiveTtl);
+    var record = _providerCacheRecords.remove(identity);
+    if (record != null &&
+        record.expiresAt != null &&
+        !record.expiresAt!.isAfter(DateTime.now())) {
+      record = null;
+    }
+    record ??= _ProviderCacheRecord(Object());
+    _providerCacheRecords[identity] = record;
+    while (_providerCacheRecords.length >
+        ImageCacheManager._maxProviderCacheRecords) {
+      _providerCacheRecords.remove(_providerCacheRecords.keys.first);
+    }
+    return record.token;
+  }
+
+  /// Evicts [source] only while its cached content still matches [failedBytes].
+  ///
+  /// A newer `putSourceBytes` or `refresh` queued before this check changes the
+  /// cached content, so the stale failure loses authority to evict it.
+  Future<bool> evictSourceIfCurrent(
+    ImageSource source, {
+    required Uint8List failedBytes,
+  }) {
+    _ensureNotDisposed();
+    final key = _keyGenerator.generate(source);
+    return _withKeyMutation(key, () async {
+      final memoryHit = await _l1.read(key);
+      final diskHit = await _l2.read(key);
+      if (memoryHit == null && diskHit == null) return false;
+      if (memoryHit != null && !_sameBytes(memoryHit.bytes, failedBytes)) {
+        return false;
+      }
+      if (diskHit != null && !_sameBytes(diskHit.bytes, failedBytes)) {
+        return false;
+      }
+
+      _invalidateKey(key);
+      await _l1.delete(key);
+      await _l2.delete(key);
+      if (!_activeOperations.containsKey(key)) {
+        _keyGenerations.remove(key);
+      }
+      _logger.log(CacheEvent(CacheEventType.evicted, key: key));
+      return true;
+    });
   }
 }
 
