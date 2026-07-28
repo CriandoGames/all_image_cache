@@ -19,6 +19,12 @@ abstract interface class BoxPort<T> {
   Future<List<String>> keys();
 }
 
+/// Optional fast path for metadata updates that do not change entry identity
+/// or byte integrity, such as LRU touch timestamps.
+abstract interface class OptimisticBoxPort<T> implements BoxPort<T> {
+  Future<void> putOptimistic(String key, T value);
+}
+
 /// Implementação em memória de [BoxPort] — não persiste entre execuções.
 /// Útil em dois cenários: testes (sem precisar de `all_box` real) e como
 /// default seguro caso a lib seja usada sem persistência configurada.

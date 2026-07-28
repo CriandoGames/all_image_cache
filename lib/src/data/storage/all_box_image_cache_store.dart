@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../../domain/domain.dart';
 import 'box_port.dart';
 import 'bytes_storage.dart';
+import 'cache_schema.dart';
 
 /// Store L2 (disco). Combina dois colaboradores, cada um bom no que faz:
 /// - [BoxPort] guarda o METADADO (registro pequeno: tamanho, timestamps,
@@ -34,12 +35,13 @@ class AllBoxImageCacheStore implements ImageCacheStore {
       await _metadata.delete(key);
       return null;
     }
-    if (bytes.length != record['sizeBytes']) {
+    final meta = _tryMetaOf(key, record);
+    if (meta == null || bytes.length != meta.sizeBytes) {
       await _bytesStorage.delete(key);
       await _metadata.delete(key);
       return null;
     }
-    return CachedImageData(bytes, _metaOf(key, record));
+    return CachedImageData(bytes, meta);
   }
 
   @override
@@ -50,17 +52,33 @@ class AllBoxImageCacheStore implements ImageCacheStore {
     String? etag,
   }) async {
     final now = DateTime.now();
-    await _bytesStorage.write(key, bytes);
+    final record = <String, dynamic>{
+      'schemaVersion': metadataSchemaVersion,
+      'sizeBytes': bytes.length,
+      'createdAt': now.millisecondsSinceEpoch,
+      'touchedAt': now.millisecondsSinceEpoch,
+      'expiresAt': expiresAt?.millisecondsSinceEpoch,
+      'etag': etag,
+    };
+    final storage = _bytesStorage;
+    if (storage is AtomicBytesStorage) {
+      final transaction = await storage.beginWrite(key, bytes);
+      try {
+        await transaction.install();
+        await _metadata.put(key, record);
+        await transaction.commit();
+      } catch (_) {
+        await transaction.rollback();
+        rethrow;
+      }
+      return;
+    }
+
+    await storage.write(key, bytes);
     try {
-      await _metadata.put(key, <String, dynamic>{
-        'sizeBytes': bytes.length,
-        'createdAt': now.millisecondsSinceEpoch,
-        'touchedAt': now.millisecondsSinceEpoch,
-        'expiresAt': expiresAt?.millisecondsSinceEpoch,
-        'etag': etag,
-      });
+      await _metadata.put(key, record);
     } catch (_) {
-      await _bytesStorage.delete(key);
+      await storage.delete(key);
       rethrow;
     }
   }
@@ -69,10 +87,16 @@ class AllBoxImageCacheStore implements ImageCacheStore {
   Future<void> touch(String key) async {
     final record = await _metadata.get(key);
     if (record == null) return;
-    await _metadata.put(key, {
+    final updated = <String, dynamic>{
       ...record,
       'touchedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    };
+    final metadata = _metadata;
+    if (metadata is OptimisticBoxPort<Map<String, dynamic>>) {
+      await metadata.putOptimistic(key, updated);
+    } else {
+      await metadata.put(key, updated);
+    }
   }
 
   @override
@@ -93,7 +117,14 @@ class AllBoxImageCacheStore implements ImageCacheStore {
     final result = <CacheEntryMeta>[];
     for (final key in keys) {
       final record = await _metadata.get(key);
-      if (record != null) result.add(_metaOf(key, record));
+      if (record == null) continue;
+      final meta = _tryMetaOf(key, record);
+      if (meta != null) {
+        result.add(meta);
+      } else {
+        await _bytesStorage.delete(key);
+        await _metadata.delete(key);
+      }
     }
     return result;
   }
@@ -105,21 +136,37 @@ class AllBoxImageCacheStore implements ImageCacheStore {
     return CacheStoreStats(entryCount: all.length, totalSizeBytes: totalSize);
   }
 
-  CacheEntryMeta _metaOf(String key, Map<String, dynamic> record) {
-    final expiresAtMs = record['expiresAt'] as int?;
-    return CacheEntryMeta(
-      key: key,
-      sizeBytes: record['sizeBytes'] as int,
-      createdAt: DateTime.fromMillisecondsSinceEpoch(
-        record['createdAt'] as int,
-      ),
-      touchedAt: DateTime.fromMillisecondsSinceEpoch(
-        record['touchedAt'] as int,
-      ),
-      expiresAt: expiresAtMs == null
-          ? null
-          : DateTime.fromMillisecondsSinceEpoch(expiresAtMs),
-      etag: record['etag'] as String?,
-    );
+  CacheEntryMeta? _tryMetaOf(String key, Map<String, dynamic> record) {
+    try {
+      final schema = record['schemaVersion'];
+      if (schema != null && schema != metadataSchemaVersion) return null;
+
+      final sizeBytes = record['sizeBytes'];
+      final createdAtMs = record['createdAt'];
+      final touchedAtMs = record['touchedAt'];
+      final expiresAtMs = record['expiresAt'];
+      final etag = record['etag'];
+      if (sizeBytes is! int ||
+          sizeBytes < 0 ||
+          createdAtMs is! int ||
+          touchedAtMs is! int ||
+          (expiresAtMs != null && expiresAtMs is! int) ||
+          (etag != null && etag is! String)) {
+        return null;
+      }
+
+      return CacheEntryMeta(
+        key: key,
+        sizeBytes: sizeBytes,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(createdAtMs),
+        touchedAt: DateTime.fromMillisecondsSinceEpoch(touchedAtMs),
+        expiresAt: expiresAtMs == null
+            ? null
+            : DateTime.fromMillisecondsSinceEpoch(expiresAtMs as int),
+        etag: etag as String?,
+      );
+    } on Object {
+      return null;
+    }
   }
 }

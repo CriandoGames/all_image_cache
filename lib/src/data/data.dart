@@ -12,3 +12,4 @@ export 'storage/all_box_image_cache_store.dart';
 export 'storage/all_box_metadata_port.dart';
 export 'storage/box_port.dart';
 export 'storage/bytes_storage.dart';
+export 'storage/cache_schema.dart';

@@ -2,24 +2,20 @@ import 'package:all_box/all_box.dart';
 
 import 'box_port.dart';
 
-/// Adapter real sobre o `all_box`: implementa [BoxPort] delegando pra API
-/// de verdade da lib. Guarda só METADADOS (registros pequenos e
-/// JSON-encodáveis: tamanho, timestamps, etag) — nunca os bytes da imagem.
+/// Metadata adapter backed by `all_box 1.x`.
 ///
-/// Por quê separar bytes de metadado (e não simplesmente jogar tudo no
-/// `all_box`): o `all_box` carrega o container inteiro em memória no
-/// `init()` e persiste como um único arquivo JSON. Ótimo pra configurações,
-/// flags, contadores — péssimo pra um cache de imagens, onde só as
-/// metadatas (pequenas) valem a pena ficar nesse formato; os bytes (que
-/// podem somar dezenas/centenas de MB) vão direto pro sistema de arquivos
-/// via [FileBytesStorage], como qualquer cache de imagem faz.
+/// Image bytes are deliberately stored as individual blob files; this adapter
+/// keeps only small JSON-encodable records such as size, timestamps and ETag.
 ///
-/// Usa `write()` (otimista, debounced) em vez de `writeAndFlush()`: é o
-/// caminho rápido recomendado pelo próprio all_box, e metadado de cache não
-/// exige durabilidade imediata — na pior hipótese de crash entre o write e
-/// o flush (~100ms debounced), perde-se uma entrada de índice e a imagem é
-/// rebaixada de novo. Não é perda de dado do usuário, é cache.
-class AllBoxMetadataPort implements BoxPort<Map<String, dynamic>> {
+/// Writes that change entry identity use `writeAndSave()`. Their Future only
+/// completes after AllBox's write-ahead + atomic-rename pipeline, without
+/// forcing the stronger fsync tier for every image. Delete and clear use the
+/// strongest flush operation currently exposed for those mutations.
+///
+/// `touchedAt` updates use [putOptimistic], preserving debounce/coalescing.
+/// Their asynchronous failures are reported through the `onPersistenceError`
+/// callback installed by `AllImageCache.init`.
+class AllBoxMetadataPort implements OptimisticBoxPort<Map<String, dynamic>> {
   AllBoxMetadataPort(this._box);
 
   final AllBox _box;
@@ -31,17 +27,54 @@ class AllBoxMetadataPort implements BoxPort<Map<String, dynamic>> {
 
   @override
   Future<void> put(String key, Map<String, dynamic> value) async {
+    final hadPrevious = _box.hasData(key);
+    final previous = _box.read<Map<String, dynamic>>(key);
+    try {
+      await _box.writeAndSave(key, value);
+    } catch (_) {
+      if (hadPrevious && previous != null) {
+        _box.write(key, previous);
+      } else {
+        _box.remove(key);
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> putOptimistic(String key, Map<String, dynamic> value) async {
     _box.write(key, value);
   }
 
   @override
   Future<void> delete(String key) async {
+    final hadPrevious = _box.hasData(key);
+    final previous = _box.read<Map<String, dynamic>>(key);
     _box.remove(key);
+    try {
+      await _box.flushNow();
+    } catch (_) {
+      if (hadPrevious && previous != null) {
+        _box.write(key, previous);
+      }
+      rethrow;
+    }
   }
 
   @override
   Future<void> clear() async {
+    final previous = <String, dynamic>{
+      for (final key in _box.getKeys()) key: _box.read<dynamic>(key),
+    };
     _box.erase();
+    try {
+      await _box.flushNow();
+    } catch (_) {
+      for (final entry in previous.entries) {
+        _box.write(entry.key, entry.value);
+      }
+      rethrow;
+    }
   }
 
   @override

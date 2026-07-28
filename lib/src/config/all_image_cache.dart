@@ -8,7 +8,8 @@ import '../engine/image_cache_manager.dart';
 
 /// Main public entry point for configuring and accessing the cache engine.
 ///
-/// Call [init] once during app startup, then use [instance] anywhere.
+/// Call [init] during app startup, then use [instance] anywhere. Calling
+/// [init] again disposes the previous manager before opening the replacement.
 ///
 /// PT-BR: ponto unico de entrada publico para configurar e acessar a engine
 /// de cache.
@@ -16,6 +17,7 @@ class AllImageCache {
   AllImageCache._();
 
   static ImageCacheManager? _instance;
+  static bool _isInitializing = false;
 
   /// Engine configured by [init].
   ///
@@ -42,7 +44,8 @@ class AllImageCache {
 
   /// Builds the production cache engine and stores it in [instance].
   ///
-  /// Every dependency remains replaceable through public contracts.
+  /// A completed previous manager is disposed before reinitialization. Two
+  /// concurrent initialization calls are rejected with [StateError].
   ///
   /// PT-BR: monta a engine de producao e armazena em [instance]. Todas as
   /// dependencias podem ser trocadas por contratos publicos.
@@ -52,6 +55,9 @@ class AllImageCache {
     /// PT-BR: diretorio opcional usado pelo cache em disco fora do web.
     String? cacheDirectoryPath,
     String containerName = 'all_image_cache',
+
+    /// Applies strict `all_box 1.x` portable container-name validation.
+    bool validateContainerName = true,
 
     /// Maximum number of entries kept in L2. `null` means unlimited.
     ///
@@ -96,6 +102,13 @@ class AllImageCache {
     Duration? negativeCacheDuration,
     Set<int> negativeCacheStatusCodes = const {404},
 
+    /// Decides which refresh errors may return expired bytes.
+    ///
+    /// The default permits transport failures, configured network timeouts,
+    /// and HTTP 5xx. It rejects 401/403/404, compression errors, storage
+    /// failures, and programming errors.
+    StaleFallbackPolicy staleFallbackPolicy = defaultStaleFallbackPolicy,
+
     /// Optional timeout for sending a network request and stream inactivity.
     Duration? networkTimeout,
 
@@ -124,62 +137,124 @@ class AllImageCache {
     /// PT-BR: fetchers adicionais verificados depois dos fetchers nativos.
     List<ImageFetcher> extraFetchers = const [],
   }) async {
-    final ImageCacheStore l2;
-    if (kIsWeb) {
-      l2 = AllBoxImageCacheStore(
-        metadata: InMemoryBoxPort<Map<String, dynamic>>(),
-        bytesStorage: InMemoryBytesStorage(),
+    if (_isInitializing) {
+      throw StateError('AllImageCache.init() is already in progress.');
+    }
+    _isInitializing = true;
+
+    AllBox? metadataBox;
+    NativeNetworkFetcher? networkFetcher;
+    try {
+      final previous = _instance;
+      _instance = null;
+      if (previous != null) {
+        await previous.dispose();
+      }
+
+      final ImageCacheStore l2;
+      if (kIsWeb) {
+        l2 = AllBoxImageCacheStore(
+          metadata: InMemoryBoxPort<Map<String, dynamic>>(),
+          bytesStorage: InMemoryBytesStorage(),
+        );
+      } else {
+        final resolvedPath =
+            cacheDirectoryPath ?? (await getApplicationCacheDirectory()).path;
+
+        metadataBox = await AllBox.init(
+          containerName,
+          path: resolvedPath,
+          validateContainerName: validateContainerName,
+          onPersistenceError: (error) {
+            logger.log(
+              CacheEvent(
+                CacheEventType.persistenceError,
+                key: '*',
+                error: error,
+                data: {
+                  'operation': error.operation,
+                  'hasUnpersistedChanges': error.hasUnpersistedChanges,
+                },
+              ),
+            );
+          },
+        );
+        final bytesStorage = FileBytesStorage(
+          blobDirectoryFor(resolvedPath, containerName),
+        );
+        await bytesStorage.recover();
+
+        l2 = AllBoxImageCacheStore(
+          metadata: AllBoxMetadataPort(metadataBox),
+          bytesStorage: bytesStorage,
+        );
+      }
+      final l1 = LruMemoryStore(
+        maxEntries: memoryCacheMaxEntries,
+        maxSizeBytes: memoryCacheMaxSizeBytes,
       );
-    } else {
-      final resolvedPath =
-          cacheDirectoryPath ?? (await getApplicationCacheDirectory()).path;
 
-      await AllBox.init(containerName, path: resolvedPath);
+      final createdNetworkFetcher = NativeNetworkFetcher(
+        timeout: networkTimeout,
+        maxDownloadBytes: maxDownloadBytes,
+      );
+      networkFetcher = createdNetworkFetcher;
+      final fetchers = <ImageFetcher>[
+        createdNetworkFetcher,
+        const NativeFileFetcher(),
+        const BytesPassthroughFetcher(),
+        ...extraFetchers,
+      ];
 
-      l2 = AllBoxImageCacheStore(
-        metadata: AllBoxMetadataPort(AllBox(containerName)),
-        bytesStorage: FileBytesStorage('$resolvedPath/blobs'),
+      final ownedBox = metadataBox;
+      final ownedNetworkFetcher = createdNetworkFetcher;
+      final manager = ImageCacheManager(
+        l1: l1,
+        l2: l2,
+        fetchers: fetchers,
+        keyGenerator: keyGenerator ?? Sha256CacheKeyGenerator(),
+        compressor:
+            compressor ??
+            (enableCompression
+                ? const AllImageCompressAdapter()
+                : const NoopImageCompressor()),
+        compressOptions: compressOptions,
+        cleanupStrategy: cleanupStrategy,
+        maxEntries: maxEntries,
+        maxSizeBytes: maxSizeBytes,
+        defaultTtl: defaultTtl,
+        ttlResolver: ttlResolver,
+        negativeCacheDuration: negativeCacheDuration,
+        negativeCacheStatusCodes: negativeCacheStatusCodes,
+        staleFallbackPolicy: staleFallbackPolicy,
+        logger: logger,
+        onDispose: () async {
+          ownedNetworkFetcher.close();
+          await ownedBox?.close(flushPending: true);
+        },
+      );
+
+      _instance = manager;
+      return manager;
+    } catch (_) {
+      networkFetcher?.close();
+      await metadataBox?.close(flushPending: true);
+      rethrow;
+    } finally {
+      _isInitializing = false;
+    }
+  }
+
+  /// Disposes the configured manager without deleting persistent cache data.
+  static Future<void> dispose() async {
+    if (_isInitializing) {
+      throw StateError(
+        'AllImageCache.dispose() cannot run while init() is in progress.',
       );
     }
-    final l1 = LruMemoryStore(
-      maxEntries: memoryCacheMaxEntries,
-      maxSizeBytes: memoryCacheMaxSizeBytes,
-    );
-
-    final networkFetcher = NativeNetworkFetcher(
-      timeout: networkTimeout,
-      maxDownloadBytes: maxDownloadBytes,
-    );
-    final fetchers = <ImageFetcher>[
-      networkFetcher,
-      const NativeFileFetcher(),
-      const BytesPassthroughFetcher(),
-      ...extraFetchers,
-    ];
-
-    final manager = ImageCacheManager(
-      l1: l1,
-      l2: l2,
-      fetchers: fetchers,
-      keyGenerator: keyGenerator ?? Sha256CacheKeyGenerator(),
-      compressor:
-          compressor ??
-          (enableCompression
-              ? const AllImageCompressAdapter()
-              : const NoopImageCompressor()),
-      compressOptions: compressOptions,
-      cleanupStrategy: cleanupStrategy,
-      maxEntries: maxEntries,
-      maxSizeBytes: maxSizeBytes,
-      defaultTtl: defaultTtl,
-      ttlResolver: ttlResolver,
-      negativeCacheDuration: negativeCacheDuration,
-      negativeCacheStatusCodes: negativeCacheStatusCodes,
-      logger: logger,
-    );
-
-    _instance = manager;
-    return manager;
+    final manager = _instance;
+    _instance = null;
+    await manager?.dispose();
   }
 
   /// Overrides [instance] for tests.
@@ -190,6 +265,9 @@ class AllImageCache {
   }
 
   /// Resets the singleton. Intended for tests.
+  ///
+  /// This does not dispose the current manager. Tests that initialized real
+  /// resources should await [dispose] instead.
   ///
   /// PT-BR: reseta o singleton. Use em testes.
   static void debugReset() {

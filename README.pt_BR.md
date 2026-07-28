@@ -5,7 +5,7 @@ Portugues | [English](https://github.com/CriandoGames/all_image_cache/blob/main/
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![145 testes](https://img.shields.io/badge/tests-145-brightgreen)
+![164 testes](https://img.shields.io/badge/tests-164-brightgreen)
 
 Cache de imagens para Flutter com L1 em memoria, L2 persistente, fontes de rede/arquivo/bytes, suporte SVG, compressao opcional, fallback stale, cache negativo e widgets prontos para producao.
 
@@ -442,10 +442,33 @@ pacote nao limpa o `ImageCache` global e nao repete a requisicao
 automaticamente; um rebuild posterior pode buscar o conteudo corrigido sem
 criar loop de retry.
 
+## Stale, persistencia e lifecycle
+
+A politica stale padrao e conservadora: retorna bytes expirados somente para
+falhas de transporte, timeout de rede configurado e HTTP 5xx. Ela nao mascara
+401/403/404, falhas de compressao/storage, limite de download ou erros de
+programacao. Uma politica diferente pode ser injetada por
+`staleFallbackPolicy`.
+
+Fora da Web, cada container `all_box` possui um namespace fisico versionado
+para blobs. Escritas usam arquivo temporario unico, flush, backup recuperavel e
+rename antes do commit da metadata. Metadata desconhecida/malformada e escritas
+interrompidas viram cold miss, nunca hit incorreto.
+
+`AllImageCache.init()` descarta o manager anterior antes de reinicializar.
+Recursos HTTP e `all_box` tambem podem ser fechados explicitamente, sem apagar
+o cache persistente:
+
+```dart
+await AllImageCache.dispose();
+```
+
+Veja o contrato completo em [semantica do cache](doc/cache_semantics.md).
+
 ## Web e testes
 
 O exemplo inclui o target web e e validado com dart2js e o dry run de Wasm. A
-suite do pacote possui 145 testes.
+suite do pacote possui 164 testes.
 
 ```sh
 flutter test

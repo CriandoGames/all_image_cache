@@ -55,6 +55,10 @@ class NativeNetworkFetcher implements ImageFetcher {
       final configuredTimeout = timeout;
       if (configuredTimeout == null) rethrow;
       throw ImageNetworkTimeoutException(configuredTimeout);
+    } on http.ClientException catch (error) {
+      throw ImageNetworkException(cause: error);
+    } on SocketException catch (error) {
+      throw ImageNetworkException(cause: error);
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final safeOrigin = Uri(
@@ -99,6 +103,10 @@ class NativeNetworkFetcher implements ImageFetcher {
       final configuredTimeout = timeout;
       if (configuredTimeout == null) rethrow;
       throw ImageNetworkTimeoutException(configuredTimeout);
+    } on http.ClientException catch (error) {
+      throw ImageNetworkException(cause: error);
+    } on SocketException catch (error) {
+      throw ImageNetworkException(cause: error);
     }
 
     return builder.takeBytes();

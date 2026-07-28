@@ -1,0 +1,14 @@
+.dart_tool/
+.idea/
+.agents/
+.codex/
+.github/
+.flutter-plugins-dependencies
+*.iml
+*.log
+build/
+example/build/
+coverage/
+pubspec.lock
+**/pubspec.lock
+AUDIT_1_0_0.md

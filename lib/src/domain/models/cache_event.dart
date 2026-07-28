@@ -15,6 +15,7 @@ enum CacheEventType {
   stored,
   evicted,
   cleared,
+  persistenceError,
 }
 
 /// Immutable cache event emitted at fixed points in the cache flow.

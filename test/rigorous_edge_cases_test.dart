@@ -244,7 +244,9 @@ void main() {
         final manager = _manager(
           l1: l1,
           l2: l2,
-          fetcher: const _ThrowingFetcher(SocketException('offline')),
+          fetcher: const _ThrowingFetcher(
+            ImageNetworkException(cause: SocketException('offline')),
+          ),
         );
         final source = NetworkImageSource('https://api.example.com/avatar');
         final key = ValidationKeyGenerator().generate(source);

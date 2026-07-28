@@ -61,6 +61,7 @@ export 'src/domain/contracts/cleanup_strategy.dart';
 export 'src/domain/contracts/image_cache_store.dart';
 export 'src/domain/contracts/image_compressor.dart';
 export 'src/domain/contracts/image_fetcher.dart';
+export 'src/domain/contracts/stale_fallback_policy.dart';
 export 'src/domain/models/cache_entry_meta.dart';
 export 'src/domain/models/cache_event.dart';
 export 'src/domain/models/image_source.dart';

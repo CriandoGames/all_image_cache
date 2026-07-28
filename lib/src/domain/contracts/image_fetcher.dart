@@ -49,6 +49,19 @@ class ImageNetworkTimeoutException implements Exception {
   String toString() => 'ImageNetworkTimeoutException(timeout: $timeout)';
 }
 
+/// Thrown when the HTTP transport fails before a valid response is available.
+///
+/// The original transport error is deliberately not rendered by [toString],
+/// because third-party client errors may contain a sensitive request URL.
+class ImageNetworkException implements Exception {
+  const ImageNetworkException({this.cause});
+
+  final Object? cause;
+
+  @override
+  String toString() => 'ImageNetworkException(transport failure)';
+}
+
 /// Loads raw bytes from an [ImageSource].
 ///
 /// The engine can receive multiple fetchers. [canFetch] decides which fetcher

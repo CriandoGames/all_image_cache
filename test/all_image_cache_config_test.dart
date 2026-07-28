@@ -15,7 +15,7 @@ void main() {
     });
 
     tearDown(() async {
-      AllImageCache.debugReset();
+      await AllImageCache.dispose();
       if (await tempDir.exists()) {
         await tempDir.delete(recursive: true);
       }

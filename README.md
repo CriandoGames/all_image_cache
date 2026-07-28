@@ -5,7 +5,7 @@
 [![pub package](https://img.shields.io/pub/v/all_image_cache.svg)](https://pub.dev/packages/all_image_cache)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/CriandoGames/all_image_cache/blob/main/LICENSE)
 [![pub points](https://img.shields.io/pub/points/all_image_cache?label=pub%20points)](https://pub.dev/packages/all_image_cache/score)
-![145 tests](https://img.shields.io/badge/tests-145-brightgreen)
+![164 tests](https://img.shields.io/badge/tests-164-brightgreen)
 
 Production-ready image caching for Flutter: memory + disk cache, network/file/bytes sources, SVG support, optional compression, stale fallback, negative caching, and widgets that are easy to test.
 
@@ -25,6 +25,7 @@ Production-ready image caching for Flutter: memory + disk cache, network/file/by
 - [SVG support](#svg-support)
 - [Memory and decode size](#memory-and-decode-size)
 - [Negative cache and stale fallback](#negative-cache-and-stale-fallback)
+- [Persistence and lifecycle](#persistence-and-lifecycle)
 - [Testing](#testing)
 - [Comparison](#comparison)
 - [When to use it](#when-to-use-it)
@@ -572,7 +573,21 @@ await AllImageCache.init(
 );
 ```
 
-Expired entries are still refreshed when possible. If refresh fails and stale bytes exist, the engine can return the stale bytes instead of breaking the UI.
+Expired entries are still refreshed when possible. The default stale policy is
+conservative: it returns stale bytes only for transport failures, configured
+network timeouts, and HTTP 5xx responses. It does not mask 401/403/404,
+compression failures, storage failures, download-limit errors, or programming
+errors.
+
+You can replace that decision explicitly:
+
+```dart
+await AllImageCache.init(
+  staleFallbackPolicy: (source, error) {
+    return error is ImageHttpException && error.statusCode == 404;
+  },
+);
+```
 
 When Flutter or `flutter_svg` reports an actual decode failure, the failed
 bytes are evicted only if they are still the current L1/L2 content. A stale
@@ -580,6 +595,29 @@ decode failure cannot remove bytes written later by `putSourceBytes` or
 `refresh`. The package does not clear Flutter's global image cache and does not
 retry automatically, preventing retry loops; a later rebuild may fetch
 corrected content.
+
+## Persistence and lifecycle
+
+Outside Web, each `all_box` container has an independent versioned blob
+namespace. Blob updates are staged in a unique temporary file, flushed, and
+renamed into place while the previous version remains available for rollback.
+Malformed metadata and interrupted cache writes become cold misses instead of
+incorrect hits.
+
+Required metadata commits await the `all_box 1.0.0` `writeAndSave` durability
+tier. Optimistic LRU touch updates remain debounced; asynchronous persistence
+failures are emitted as `CacheEventType.persistenceError`.
+
+Reinitialization disposes the previous manager before opening the replacement.
+You can also release owned HTTP and metadata resources explicitly without
+deleting cached entries:
+
+```dart
+await AllImageCache.dispose();
+```
+
+See [cache semantics](doc/cache_semantics.md) for the complete concurrency,
+stale, persistence, and lifecycle contract.
 
 ## Testing
 
@@ -594,7 +632,7 @@ final manager = ImageCacheManager(
 );
 ```
 
-The package has 145 tests covering memory/disk hits, authoritative writes,
+The package has 164 tests covering memory/disk hits, authoritative writes,
 concurrency, stale fallback, negative cache, raster/SVG decode recovery,
 headers, cleanup, compression, storage consistency, and the example app.
 

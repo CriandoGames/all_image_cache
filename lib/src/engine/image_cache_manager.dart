@@ -19,9 +19,6 @@ import '../domain/domain.dart';
 /// mesmo tempo; tudo abaixo dela (data/*) só conhece os contratos de
 /// `domain`, e tudo acima (presentation/*) só conhece esta classe.
 ///
-/// Não conhece Flutter, `all_box` nem `all_image_compress` diretamente —
-/// só os contratos injetados no construtor. Isso é o que permite testar a
-/// engine inteira com fakes, sem nenhuma dependência real montada.
 class ImageCacheManager {
   /// Creates a cache manager from explicit storage, fetching, key generation,
   /// compression, cleanup, and logging dependencies.
@@ -39,7 +36,9 @@ class ImageCacheManager {
     CacheTtlResolver? ttlResolver,
     Duration? negativeCacheDuration,
     Set<int> negativeCacheStatusCodes = const {404},
+    StaleFallbackPolicy staleFallbackPolicy = defaultStaleFallbackPolicy,
     ImageCacheLogger logger = const NoopCacheLogger(),
+    FutureOr<void> Function()? onDispose,
   }) : _l1 = l1,
        _l2 = l2,
        _fetchers = fetchers,
@@ -52,8 +51,12 @@ class ImageCacheManager {
        _defaultTtl = defaultTtl,
        _ttlResolver = ttlResolver,
        _negativeCacheDuration = negativeCacheDuration,
-       _negativeCacheStatusCodes = negativeCacheStatusCodes,
-       _logger = logger;
+       _negativeCacheStatusCodes = Set<int>.unmodifiable(
+         negativeCacheStatusCodes,
+       ),
+       _staleFallbackPolicy = staleFallbackPolicy,
+       _logger = logger,
+       _onDispose = onDispose;
 
   final ImageCacheStore _l1;
   final ImageCacheStore _l2;
@@ -68,7 +71,9 @@ class ImageCacheManager {
   final CacheTtlResolver? _ttlResolver;
   final Duration? _negativeCacheDuration;
   final Set<int> _negativeCacheStatusCodes;
+  final StaleFallbackPolicy _staleFallbackPolicy;
   final ImageCacheLogger _logger;
+  final FutureOr<void> Function()? _onDispose;
 
   /// In-flight fetches by cache key.
   ///
@@ -86,6 +91,9 @@ class ImageCacheManager {
 
   static const int _maxProviderCacheRecords = 1000;
   int _cacheGeneration = 0;
+  bool _disposed = false;
+  Future<void>? _disposeFuture;
+  Completer<void>? _clearCompleter;
 
   /// Resolves bytes for [source].
   ///
@@ -99,6 +107,13 @@ class ImageCacheManager {
     Duration? ttl,
     FetchProgressCallback? onProgress,
   }) {
+    _ensureNotDisposed();
+    final clearBarrier = _clearCompleter?.future;
+    if (clearBarrier != null) {
+      return clearBarrier.then(
+        (_) => getBytes(source, ttl: ttl, onProgress: onProgress),
+      );
+    }
     final key = _keyGenerator.generate(source);
 
     final negativeHit = _negativeCache[key];
@@ -137,6 +152,7 @@ class ImageCacheManager {
   /// invalidated. Records are kept in a bounded LRU; dropping a record is safe
   /// because a newly allocated token never compares equal to an older one.
   Object obtainProviderCacheToken(ImageSource source, {Duration? ttl}) {
+    _ensureNotDisposed();
     final key = _keyGenerator.generate(source);
     final effectiveTtl = _ttlFor(source, ttl);
     if (effectiveTtl != null && effectiveTtl <= Duration.zero) {
@@ -226,11 +242,17 @@ class ImageCacheManager {
         onProgress,
         generation,
       );
-    } catch (_) {
+    } catch (error) {
       final staleHit = diskHit ?? memoryHit;
-      if (staleHit == null) rethrow;
+      if (staleHit == null || !_staleFallbackPolicy(source, error)) rethrow;
       _recordProviderExpiry(key, effectiveTtl, DateTime.now());
-      _logger.log(CacheEvent(CacheEventType.hitStale, key: key));
+      _logger.log(
+        CacheEvent(
+          CacheEventType.hitStale,
+          key: key,
+          data: {'reason': error.runtimeType.toString()},
+        ),
+      );
       return _readOnly(staleHit.bytes);
     }
   }
@@ -317,6 +339,9 @@ class ImageCacheManager {
     Uint8List bytes, {
     DateTime? expiresAt,
   }) async {
+    final clearBarrier = _clearCompleter?.future;
+    if (clearBarrier != null) await clearBarrier;
+    _ensureNotDisposed();
     _invalidateKey(key);
     final generation = _generationFor(key);
     _activeOperations[key] = (_activeOperations[key] ?? 0) + 1;
@@ -361,6 +386,9 @@ class ImageCacheManager {
   }
 
   Future<void> evict(String key) async {
+    final clearBarrier = _clearCompleter?.future;
+    if (clearBarrier != null) await clearBarrier;
+    _ensureNotDisposed();
     _invalidateKey(key);
     await _withKeyMutation(key, () async {
       await _l1.delete(key);
@@ -386,6 +414,7 @@ class ImageCacheManager {
     ImageSource source, {
     required Uint8List failedBytes,
   }) {
+    _ensureNotDisposed();
     final key = _keyGenerator.generate(source);
     return _withKeyMutation(key, () async {
       final memoryHit = await _l1.read(key);
@@ -422,20 +451,76 @@ class ImageCacheManager {
     return getBytes(source, ttl: ttl, onProgress: onProgress);
   }
 
-  Future<void> clear() async {
+  Future<void> clear() {
+    _ensureNotDisposed();
+    final activeClear = _clearCompleter;
+    if (activeClear != null) return activeClear.future;
+
+    final completer = Completer<void>();
+    _clearCompleter = completer;
+    () async {
+      try {
+        _cacheGeneration++;
+        _keyGenerations.clear();
+        _inFlight.clear();
+        _negativeCache.clear();
+        _providerCacheRecords.clear();
+        final pendingMutations = _keyMutations.values.toList(growable: false);
+        await Future.wait(pendingMutations);
+        await _l1.clear();
+        await _l2.clear();
+        _logger.log(const CacheEvent(CacheEventType.cleared, key: '*'));
+        completer.complete();
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      } finally {
+        if (identical(_clearCompleter, completer)) {
+          _clearCompleter = null;
+        }
+      }
+    }();
+    return completer.future;
+  }
+
+  Future<CacheStoreStats> stats() {
+    _ensureNotDisposed();
+    return _l2.stats();
+  }
+
+  /// Releases resources owned by this manager without deleting persistent
+  /// cache entries.
+  ///
+  /// Work started before disposal may still complete for its original caller,
+  /// but it loses authority to write to L1/L2. Further public operations throw
+  /// [StateError]. The method is idempotent.
+  Future<void> dispose() {
+    final existing = _disposeFuture;
+    if (existing != null) return existing;
+
+    _disposed = true;
     _cacheGeneration++;
     _keyGenerations.clear();
     _inFlight.clear();
     _negativeCache.clear();
     _providerCacheRecords.clear();
-    final pendingMutations = _keyMutations.values.toList(growable: false);
-    await Future.wait(pendingMutations);
-    await _l1.clear();
-    await _l2.clear();
-    _logger.log(const CacheEvent(CacheEventType.cleared, key: '*'));
-  }
 
-  Future<CacheStoreStats> stats() => _l2.stats();
+    late final Future<void> future;
+    future = () async {
+      final clearBarrier = _clearCompleter?.future;
+      if (clearBarrier != null) {
+        try {
+          await clearBarrier;
+        } on Object {
+          // Disposal must still release owned resources after clear failure.
+        }
+      }
+      final pendingMutations = _keyMutations.values.toList(growable: false);
+      await Future.wait(pendingMutations);
+      await _onDispose?.call();
+    }();
+    _disposeFuture = future;
+    return future;
+  }
 
   Future<void> _runCleanup() async {
     if (_maxEntries == null && _maxSizeBytes == null) return;
@@ -555,6 +640,12 @@ class ImageCacheManager {
     if (record == null) return;
     record.expiresAt = expiresAt;
     _providerCacheRecords[identity] = record;
+  }
+
+  void _ensureNotDisposed() {
+    if (_disposed) {
+      throw StateError('ImageCacheManager has been disposed.');
+    }
   }
 }
 

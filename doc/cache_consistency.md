@@ -88,6 +88,15 @@ If metadata persistence fails after a new blob is written, the new blob is
 rolled back. If stored metadata reports a byte length different from the blob,
 the inconsistent entry is removed and treated as a miss.
 
-Blob writes use `writeAsBytes(..., flush: true)`. They are flushed before
-metadata is committed, but they are not a temporary-file plus atomic-rename
-transaction; the consistency checks above repair observable partial state.
+Blob writes use a unique temporary file, flush it, preserve an existing target
+as a recovery backup, and rename the temporary file into place before metadata
+is committed. The backup remains available until metadata persistence
+succeeds. A metadata failure restores the previous blob. Startup recovery
+removes orphan temporary files and restores a backup when the target is
+missing.
+
+Each `all_box` container receives an independent, versioned blob directory.
+Container clear/delete therefore cannot remove another container's files.
+
+Malformed or unknown metadata schemas, missing blobs, and size mismatches are
+removed and treated as cold misses.

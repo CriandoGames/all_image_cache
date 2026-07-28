@@ -58,38 +58,25 @@ void main() {
       }
     });
 
-    test(
-      'failed overwrite preserves the previous file bytes',
-      () async {
-        final storage = FileBytesStorage(cacheDirectory.path);
-        final oldBytes = Uint8List.fromList([1, 1, 1]);
-        final newBytes = Uint8List.fromList([2, 2, 2]);
-        await storage.write('read-only', oldBytes);
-        final file =
-            (await cacheDirectory
-                    .list()
-                    .where((entity) => entity is File)
-                    .cast<File>()
-                    .single)
-                .absolute;
-        final result = await Process.run('attrib', ['+R', file.path]);
-        expect(result.exitCode, 0);
+    test('failed overwrite preserves the previous file bytes', () async {
+      final initialStorage = FileBytesStorage(cacheDirectory.path);
+      final oldBytes = Uint8List.fromList([1, 1, 1]);
+      final newBytes = Uint8List.fromList([2, 2, 2]);
+      await initialStorage.write('failure-injected', oldBytes);
+      final failingStorage = FileBytesStorage(
+        cacheDirectory.path,
+        beforeInstall: () {
+          throw const FileSystemException('injected install failure');
+        },
+      );
 
-        try {
-          await expectLater(
-            storage.write('read-only', newBytes),
-            throwsA(isA<FileSystemException>()),
-          );
-        } finally {
-          await Process.run('attrib', ['-R', file.path]);
-        }
+      await expectLater(
+        failingStorage.write('failure-injected', newBytes),
+        throwsA(isA<FileSystemException>()),
+      );
 
-        expect(await storage.read('read-only'), oldBytes);
-      },
-      skip: !Platform.isWindows
-          ? 'read-only overwrite failure injection is Windows-specific'
-          : false,
-    );
+      expect(await initialStorage.read('failure-injected'), oldBytes);
+    });
   });
 
   group('AllBoxImageCacheStore consistency', () {

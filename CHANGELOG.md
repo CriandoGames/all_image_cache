@@ -1,3 +1,30 @@
+## Unreleased
+
+### Added
+
+* Added a conservative, injectable `StaleFallbackPolicy` and a redacted
+  `ImageNetworkException` for transport failures.
+* Added idempotent manager/config disposal and safe sequential reinitialization.
+* Added versioned physical blob namespaces per `all_box` container.
+* Added staged blob writes with flushed temporary files, recovery backups,
+  rollback after metadata failure, and startup orphan recovery.
+* Added explicit metadata schema versioning and self-healing malformed records.
+* Added deterministic state-machine fuzz coverage (seed `12345`, 5,000
+  operations), 100-identity authenticated isolation stress, `all_box`
+  persistence failure tests, clear-barrier tests, and multi-container
+  regressions.
+* Added `doc/cache_semantics.md` as the formal cache contract.
+
+### Changed
+
+* Required metadata commits now await `all_box 1.0.0` `writeAndSave`; LRU touch
+  updates remain debounced and report asynchronous failures through cache
+  events.
+* The default stale policy no longer returns expired private bytes after
+  401/403 and no longer masks compression/storage/programming errors.
+* `AllImageCache.init()` now validates container names by default and disposes
+  the previous manager before reinitialization.
+
 ## 0.0.9
 
 ### Added
