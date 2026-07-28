@@ -3,6 +3,7 @@
 .agents/
 .codex/
 .github/
+.release/
 .flutter-plugins-dependencies
 *.iml
 *.log

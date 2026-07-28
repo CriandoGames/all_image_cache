@@ -32,7 +32,7 @@ flutter pub add all_image_cache
 ```
 ```yaml
 dependencies:
-  all_image_cache: ^0.0.9
+  all_image_cache: ^1.0.0
 ```
 
 ```dart
