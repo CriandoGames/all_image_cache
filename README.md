@@ -9,7 +9,7 @@
 
 Production-ready image caching for Flutter: memory + disk cache, network/file/bytes sources, SVG support, optional compression, stale fallback, negative caching, and widgets that are easy to test.
 
-![all_image_cache hero](https://raw.githubusercontent.com/CriandoGames/all_image_cache/main/doc/assets/all_image_cache_hero.png)
+![all_image_cache hero](https://raw.githubusercontent.com/CriandoGames/all_image_cache/main/documentation/images/hero.png)
 
 ## Table of contents
 

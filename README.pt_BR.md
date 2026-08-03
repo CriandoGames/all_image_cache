@@ -9,7 +9,7 @@ Portugues | [English](https://github.com/CriandoGames/all_image_cache/blob/main/
 
 Cache de imagens para Flutter com L1 em memoria, L2 persistente, fontes de rede/arquivo/bytes, suporte SVG, compressao opcional, fallback stale, cache negativo e widgets prontos para producao.
 
-![all_image_cache hero](https://raw.githubusercontent.com/CriandoGames/all_image_cache/main/doc/assets/all_image_cache_hero.png)
+![all_image_cache hero](https://raw.githubusercontent.com/CriandoGames/all_image_cache/main/documentation/images/hero.png)
 
 ## Requisitos
 
